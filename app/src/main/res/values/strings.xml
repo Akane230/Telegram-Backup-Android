@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Telegram Backup Android</string>
+    <string name="loading_folders">Loading folders…</string>
+    <string name="selected_folder">Selected folder</string>
+    <string name="remove_folder">Remove folder</string>
+    <string name="folder_unavailable">Folder unavailable. Use Add folder to grant access again.</string>
+    <string name="folder_access_error">Couldn’t save access to this folder. Choose a different folder.</string>
+    <string name="folder_save_error">Couldn’t save this folder. Try adding it again.</string>
+    <string name="folder_remove_error">Couldn’t save the removal. Try again.</string>
 </resources>

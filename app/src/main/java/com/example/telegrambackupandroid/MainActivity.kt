@@ -1,13 +1,12 @@
 package com.example.telegrambackupandroid
 
-import android.content.Intent
 import android.os.Bundle
-import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,70 +20,54 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.telegrambackupandroid.ui.theme.TelegramBackupAndroidTheme
 
-private data class BackupFolder(val id: String, val name: String)
-
 class MainActivity : ComponentActivity() {
+    private val backupFolders by viewModels<BackupFolders>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TelegramBackupAndroidTheme { BackupHome() } }
+        setContent { TelegramBackupAndroidTheme { BackupHome(backupFolders) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backupFolders.refresh()
     }
 }
 
 @Composable
-private fun BackupHome() {
-    val context = LocalContext.current
-    val resolver = context.contentResolver
-    fun readFolders(): List<BackupFolder> =
-        resolver.persistedUriPermissions.filter { it.isReadPermission }.map { permission ->
-            val uri = permission.uri
-            val fallback = runCatching {
-                DocumentsContract.getTreeDocumentId(uri).substringAfter(':').substringAfterLast('/')
-            }.getOrNull().orEmpty().ifBlank { "Selected folder" }
-            val name = runCatching {
-                val document = DocumentsContract.buildDocumentUriUsingTree(
-                    uri, DocumentsContract.getTreeDocumentId(uri)
-                )
-                resolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                    null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
-            BackupFolder(uri.toString(), name)
-        }.sortedBy { it.name.lowercase() }
-
-    var folders by remember { mutableStateOf(readFolders()) }
-    var error by remember { mutableStateOf<String?>(null) }
+private fun BackupHome(backupFolders: BackupFolders) {
+    val folders by backupFolders.folders.collectAsState()
+    val error by backupFolders.error.collectAsState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            error = try {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                folders = readFolders()
-                null
-            } catch (_: SecurityException) {
-                "Couldn’t save access to this folder. Choose a different folder."
-            }
-        }
+        uri?.let(backupFolders::add)
     }
 
-    BackupHomeScreen(folders, error) { picker.launch(null) }
+    BackupHomeScreen(
+        folders = folders,
+        error = error?.let { stringResource(it) },
+        onAddFolder = { picker.launch(null) },
+        onRemoveFolder = { backupFolders.remove(it.uri) }
+    )
 }
 
 @Composable
 private fun BackupHomeScreen(
-    folders: List<BackupFolder>,
+    folders: List<BackupFolder>?,
     error: String?,
-    onAddFolder: () -> Unit
+    onAddFolder: () -> Unit,
+    onRemoveFolder: (BackupFolder) -> Unit
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         LazyColumn(
@@ -118,17 +101,27 @@ private fun BackupHomeScreen(
             if (error != null) {
                 item { Text(error, color = MaterialTheme.colorScheme.error) }
             }
-            if (folders.isEmpty()) {
+            if (folders == null) {
+                item { Text(stringResource(R.string.loading_folders)) }
+            } else if (folders.isEmpty()) {
                 item {
                     Text("No folders added. Pick a folder to get started.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(folders, key = { it.id }) { folder ->
+            items(folders.orEmpty(), key = { it.uri.toString() }) { folder ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(folder.name, style = MaterialTheme.typography.titleMedium)
-                        Text("No backup rules yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!folder.accessible) {
+                            Text(
+                                stringResource(R.string.folder_unavailable),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        TextButton(onClick = { onRemoveFolder(folder) }) {
+                            Text(stringResource(R.string.remove_folder))
+                        }
                     }
                 }
             }
@@ -139,6 +132,6 @@ private fun BackupHomeScreen(
 @Preview(showBackground = true)
 @Composable
 private fun BackupHomePreview() {
-    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null) {} }
+    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}) }
 }
 
