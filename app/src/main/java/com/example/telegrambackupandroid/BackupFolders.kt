@@ -14,8 +14,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-internal data class BackupFolder(val uri: Uri, val name: String, val accessible: Boolean)
+internal data class BackupFolder(
+    val uri: Uri,
+    val name: String,
+    val accessible: Boolean,
+    val rules: List<FileTypeRule>
+)
 
 internal class BackupFolders(application: Application) : AndroidViewModel(application) {
     private val resolver = application.contentResolver
@@ -47,11 +54,59 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
     }
 
     fun remove(uri: Uri) = updateFolders {
-        if (selections.edit().remove(uri.toString()).commit()) {
+        if (selections.edit().remove(uri.toString()).remove(rulesKey(uri)).commit()) {
             releaseReadGrant(uri)
             null
         } else {
             R.string.folder_remove_error
+        }
+    }
+
+    fun saveRule(uri: Uri, rule: FileTypeRule, onSaved: (Boolean) -> Unit) {
+        changeRules(uri, onSaved) { rules ->
+            if (rules.any { it.id == rule.id }) {
+                rules.map { if (it.id == rule.id) rule else it }
+            } else {
+                rules + rule
+            }
+        }
+    }
+
+    fun removeRule(uri: Uri, ruleId: String, onSaved: (Boolean) -> Unit) {
+        changeRules(uri, onSaved) { rules -> rules.filterNot { it.id == ruleId } }
+    }
+
+    private fun changeRules(
+        uri: Uri,
+        onSaved: (Boolean) -> Unit,
+        change: (List<FileTypeRule>) -> List<FileTypeRule>
+    ) {
+        viewModelScope.launch {
+            val saved = operations.withLock {
+                val updatedRules = withContext(Dispatchers.IO) {
+                    if (!selections.contains(uri.toString())) return@withContext null
+
+                    val rules = change(readRules(uri))
+                    val data = JSONArray()
+                    for (rule in rules) {
+                        data.put(JSONObject().apply {
+                            put("id", rule.id)
+                            put("type", rule.type.name)
+                            put("extensions", rule.extensions.joinToString(","))
+                            put("destination", rule.destination)
+                        })
+                    }
+                    val saved = selections.edit().putString(rulesKey(uri), data.toString()).commit()
+                    if (saved) rules else null
+                }
+                if (updatedRules != null) {
+                    mutableFolders.value = mutableFolders.value?.map { folder ->
+                        if (folder.uri == uri) folder.copy(rules = updatedRules) else folder
+                    }
+                }
+                updatedRules != null
+            }
+            onSaved(saved)
         }
     }
 
@@ -83,12 +138,28 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
     private fun readFolders(): List<BackupFolder> {
         val grants = readGrants()
         return selections.all.mapNotNull { (key, savedName) ->
-            if (savedName !is String) return@mapNotNull null
+            if (savedName !is String || !key.startsWith("content://")) return@mapNotNull null
 
             val uri = Uri.parse(key)
             val currentName = if (uri in grants) readFolderName(uri) else null
-            BackupFolder(uri, currentName ?: savedName, accessible = currentName != null)
+            BackupFolder(uri, currentName ?: savedName, currentName != null, readRules(uri))
         }.sortedBy { it.name.lowercase() }
+    }
+
+    private fun rulesKey(uri: Uri) = "rules/$uri"
+
+    private fun readRules(uri: Uri): List<FileTypeRule> {
+        val stored = selections.getString(rulesKey(uri), null) ?: return emptyList()
+        val data = JSONArray(stored)
+        return List(data.length()) { index ->
+            val rule = data.getJSONObject(index)
+            FileTypeRule(
+                id = rule.getString("id"),
+                type = FileType.valueOf(rule.getString("type")),
+                extensions = parseExtensions(rule.getString("extensions")).orEmpty(),
+                destination = rule.optString("destination").ifBlank { null }
+            )
+        }
     }
 
     private fun readGrants(): Set<Uri> = resolver.persistedUriPermissions
