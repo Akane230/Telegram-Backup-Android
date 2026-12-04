@@ -75,12 +75,7 @@ internal fun FileTypeRulesScreen(
             items(folder.rules, key = { it.id }) { rule ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        val matcher = if (rule.type == FileType.EXTENSIONS) {
-                            rule.extensions.joinToString(", ") { ".$it" }
-                        } else {
-                            stringResource(rule.type.label)
-                        }
-                        Text(matcher, style = MaterialTheme.typography.titleMedium)
+                        Text(rule.matcherLabel(), style = MaterialTheme.typography.titleMedium)
                         Text(
                             rule.destination?.let { stringResource(R.string.file_rule_send_to, it) }
                                 ?: stringResource(R.string.file_rule_skip)
@@ -217,6 +212,11 @@ private fun FileTypeRuleEditor(
         }
     )
 }
+
+@Composable
+internal fun FileTypeRule.matcherLabel(): String =
+    if (type == FileType.EXTENSIONS) extensions.joinToString(", ") { ".$it" }
+    else stringResource(type.label)
 
 private val FileType.label: Int
     get() = when (this) {
