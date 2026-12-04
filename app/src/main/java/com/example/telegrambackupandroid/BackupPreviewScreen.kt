@@ -1,0 +1,169 @@
+package com.example.telegrambackupandroid
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+private sealed interface PreviewState {
+    data object Ready : PreviewState
+    data object Scanning : PreviewState
+    data object Unavailable : PreviewState
+    data class Results(val rows: List<PreviewRow>) : PreviewState
+}
+
+@Composable
+internal fun BackupPreviewScreen(
+    folder: BackupFolder,
+    onBack: () -> Unit,
+    onScan: suspend (PreviewOptions) -> List<PreviewRow>?
+) {
+    var includeSubfolders by rememberSaveable { mutableStateOf(false) }
+    var exclusionsText by rememberSaveable { mutableStateOf("") }
+    var scanRequest by rememberSaveable { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf<PreviewState>(PreviewState.Ready) }
+    val excludedPaths = remember(exclusionsText) { parsePreviewExclusions(exclusionsText) }
+
+    LaunchedEffect(scanRequest, folder.accessible, folder.rules) {
+        if (scanRequest == 0 || excludedPaths == null) {
+            state = PreviewState.Ready
+        } else if (!folder.accessible) {
+            state = PreviewState.Unavailable
+        } else {
+            state = PreviewState.Scanning
+            val results = onScan(PreviewOptions(includeSubfolders, excludedPaths))
+            state = if (results == null) PreviewState.Unavailable else PreviewState.Results(results)
+        }
+    }
+
+    Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_folders)) }
+                Text(stringResource(R.string.backup_preview), style = MaterialTheme.typography.headlineMedium)
+                Text(folder.name, style = MaterialTheme.typography.titleMedium)
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = includeSubfolders,
+                        role = Role.Checkbox,
+                        onValueChange = {
+                            includeSubfolders = it
+                            scanRequest = 0
+                        }
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = includeSubfolders, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+                    Text(stringResource(R.string.preview_include_subfolders))
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = exclusionsText,
+                    onValueChange = {
+                        exclusionsText = it
+                        scanRequest = 0
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.preview_exclusions)) },
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                if (excludedPaths == null) R.string.preview_invalid_exclusion
+                                else R.string.preview_exclusion_hint
+                            )
+                        )
+                    },
+                    isError = excludedPaths == null,
+                    minLines = 2
+                )
+            }
+            item {
+                Button(
+                    enabled = folder.accessible && excludedPaths != null && state != PreviewState.Scanning,
+                    onClick = {
+                        state = PreviewState.Scanning
+                        scanRequest++
+                    }
+                ) { Text(stringResource(R.string.preview_scan)) }
+            }
+            when (val current = state) {
+                PreviewState.Ready -> {
+                    if (!folder.accessible) {
+                        item { Text(stringResource(R.string.folder_unavailable), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+                PreviewState.Scanning -> item { Text(stringResource(R.string.preview_scanning)) }
+                PreviewState.Unavailable -> item {
+                    Text(stringResource(R.string.preview_unavailable), color = MaterialTheme.colorScheme.error)
+                }
+                is PreviewState.Results -> {
+                    if (current.rows.isEmpty()) {
+                        item { Text(stringResource(R.string.preview_no_files)) }
+                    }
+                    items(current.rows) { row -> PreviewFileRow(row) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewFileRow(row: PreviewRow) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(row.path, style = MaterialTheme.typography.titleMedium)
+            when (val outcome = row.outcome) {
+                is PreviewOutcome.MatchedRule -> {
+                    val rule = outcome.rule
+                    val destination = rule.destination
+                    if (destination == null) {
+                        Text(stringResource(R.string.preview_skipped_by_rule, rule.matcherLabel()))
+                    } else {
+                        Text(stringResource(R.string.preview_would_send, destination))
+                        Text(stringResource(R.string.preview_matched_rule, rule.matcherLabel()))
+                    }
+                }
+                PreviewOutcome.NoMatchingRule -> Text(stringResource(R.string.preview_no_matching_rule))
+                PreviewOutcome.ExcludedFile -> Text(stringResource(R.string.preview_excluded_file))
+                PreviewOutcome.ExcludedFolder -> Text(stringResource(R.string.preview_excluded_folder))
+                PreviewOutcome.UnreadableFolder -> Text(
+                    stringResource(R.string.preview_unreadable_folder),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}

@@ -28,4 +28,20 @@
     <string name="file_rule_save">Save rule</string>
     <string name="file_rule_save_error">Couldn’t save this rule. Try again.</string>
     <string name="file_rule_remove_error">Couldn’t remove this rule. Try again.</string>
+    <string name="backup_preview">Preview backup</string>
+    <string name="preview_include_subfolders">Include subfolders</string>
+    <string name="preview_exclusions">Excluded files or folders</string>
+    <string name="preview_exclusion_hint">One path relative to this folder per line, such as Cache or Music/live.mp3. Paths are case-sensitive.</string>
+    <string name="preview_invalid_exclusion">Use relative paths without leading slashes, empty segments, or . and .. segments.</string>
+    <string name="preview_scan">Scan folder</string>
+    <string name="preview_scanning">Scanning folder…</string>
+    <string name="preview_unavailable">Couldn’t read this folder. Check access and try again.</string>
+    <string name="preview_no_files">No files found with these scan options.</string>
+    <string name="preview_skipped_by_rule">Skipped by rule (%1$s)</string>
+    <string name="preview_would_send">Would send to %1$s</string>
+    <string name="preview_matched_rule">Matched rule (%1$s)</string>
+    <string name="preview_no_matching_rule">Skipped because no rule matched</string>
+    <string name="preview_excluded_file">Skipped because this file is excluded</string>
+    <string name="preview_excluded_folder">Excluded folder. Its files were skipped.</string>
+    <string name="preview_unreadable_folder">Couldn’t scan this subfolder</string>
 </resources>

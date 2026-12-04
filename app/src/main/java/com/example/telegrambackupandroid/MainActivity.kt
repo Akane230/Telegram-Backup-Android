@@ -26,10 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -55,18 +57,27 @@ private fun BackupHome(backupFolders: BackupFolders) {
     val folders by backupFolders.folders.collectAsState()
     val error by backupFolders.error.collectAsState()
     var editingFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewFolder by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(backupFolders::add)
     }
     val folder = folders?.firstOrNull { it.uri.toString() == editingFolder }
+    val preview = folders?.firstOrNull { it.uri.toString() == previewFolder }
 
-    if (folder == null) {
+    if (preview != null) {
+        val context = LocalContext.current
+        val scanner = remember(context) { BackupPreviewScanner(context.contentResolver) }
+        val closePreview = { previewFolder = null }
+        BackHandler(onBack = closePreview)
+        BackupPreviewScreen(preview, onBack = closePreview, onScan = { scanner.scan(preview, it) })
+    } else if (folder == null) {
         BackupHomeScreen(
             folders = folders,
             error = error?.let { stringResource(it) },
             onAddFolder = { picker.launch(null) },
             onRemoveFolder = { backupFolders.remove(it.uri) },
-            onEditRules = { editingFolder = it.uri.toString() }
+            onEditRules = { editingFolder = it.uri.toString() },
+            onPreview = { previewFolder = it.uri.toString() }
         )
     } else {
         val closeRules = { editingFolder = null }
@@ -86,7 +97,8 @@ private fun BackupHomeScreen(
     error: String?,
     onAddFolder: () -> Unit,
     onRemoveFolder: (BackupFolder) -> Unit,
-    onEditRules: (BackupFolder) -> Unit
+    onEditRules: (BackupFolder) -> Unit,
+    onPreview: (BackupFolder) -> Unit
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         LazyColumn(
@@ -141,6 +153,9 @@ private fun BackupHomeScreen(
                         TextButton(onClick = { onEditRules(folder) }) {
                             Text(stringResource(R.string.file_type_rules))
                         }
+                        TextButton(onClick = { onPreview(folder) }, enabled = folder.accessible) {
+                            Text(stringResource(R.string.backup_preview))
+                        }
                         TextButton(onClick = { onRemoveFolder(folder) }) {
                             Text(stringResource(R.string.remove_folder))
                         }
@@ -154,6 +169,6 @@ private fun BackupHomeScreen(
 @Preview(showBackground = true)
 @Composable
 private fun BackupHomePreview() {
-    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}, {}) }
+    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}, {}, {}) }
 }
 
