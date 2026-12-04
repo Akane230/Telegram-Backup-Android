@@ -94,6 +94,7 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
                             put("type", rule.type.name)
                             put("extensions", rule.extensions.joinToString(","))
                             put("destination", rule.destination)
+                            put("destinationId", rule.destinationId)
                         })
                     }
                     val saved = selections.edit().putString(rulesKey(uri), data.toString()).commit()
@@ -157,7 +158,8 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
                 id = rule.getString("id"),
                 type = FileType.valueOf(rule.getString("type")),
                 extensions = parseExtensions(rule.getString("extensions")).orEmpty(),
-                destination = rule.optString("destination").ifBlank { null }
+                destination = rule.optString("destination").ifBlank { null },
+                destinationId = rule.optString("destinationId").ifBlank { null }
             )
         }
     }
