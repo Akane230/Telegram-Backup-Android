@@ -7,4 +7,25 @@
     <string name="folder_access_error">Couldn’t save access to this folder. Choose a different folder.</string>
     <string name="folder_save_error">Couldn’t save this folder. Try adding it again.</string>
     <string name="folder_remove_error">Couldn’t save the removal. Try again.</string>
+    <string name="back_to_folders">Back to folders</string>
+    <string name="file_type_rules">File type rules</string>
+    <string name="file_rule_precedence">Skip overrides Send. Unmatched files are skipped. If multiple Send rules match, the first one listed wins.</string>
+    <string name="file_rules_empty">No file type rules yet.</string>
+    <string name="file_rule_add">Add rule</string>
+    <string name="file_rule_edit">Edit rule</string>
+    <string name="file_rule_remove">Remove rule</string>
+    <string name="file_rule_file_type">File type</string>
+    <string name="file_rule_images">Images</string>
+    <string name="file_rule_audio">Audio</string>
+    <string name="file_rule_video">Video</string>
+    <string name="file_rule_extensions">Extensions</string>
+    <string name="file_rule_extension_example">For example, .jpg or .mp3, .wav</string>
+    <string name="file_rule_action">Action</string>
+    <string name="file_rule_skip">Skip</string>
+    <string name="file_rule_send">Send</string>
+    <string name="file_rule_send_to">Send to %1$s</string>
+    <string name="file_rule_destination">Destination name</string>
+    <string name="file_rule_save">Save rule</string>
+    <string name="file_rule_save_error">Couldn’t save this rule. Try again.</string>
+    <string name="file_rule_remove_error">Couldn’t remove this rule. Try again.</string>
 </resources>

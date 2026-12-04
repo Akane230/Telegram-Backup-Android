@@ -2,6 +2,7 @@ package com.example.telegrambackupandroid
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +25,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -50,16 +54,30 @@ class MainActivity : ComponentActivity() {
 private fun BackupHome(backupFolders: BackupFolders) {
     val folders by backupFolders.folders.collectAsState()
     val error by backupFolders.error.collectAsState()
+    var editingFolder by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(backupFolders::add)
     }
+    val folder = folders?.firstOrNull { it.uri.toString() == editingFolder }
 
-    BackupHomeScreen(
-        folders = folders,
-        error = error?.let { stringResource(it) },
-        onAddFolder = { picker.launch(null) },
-        onRemoveFolder = { backupFolders.remove(it.uri) }
-    )
+    if (folder == null) {
+        BackupHomeScreen(
+            folders = folders,
+            error = error?.let { stringResource(it) },
+            onAddFolder = { picker.launch(null) },
+            onRemoveFolder = { backupFolders.remove(it.uri) },
+            onEditRules = { editingFolder = it.uri.toString() }
+        )
+    } else {
+        val closeRules = { editingFolder = null }
+        BackHandler(onBack = closeRules)
+        FileTypeRulesScreen(
+            folder = folder,
+            onBack = closeRules,
+            onSave = { rule, result -> backupFolders.saveRule(folder.uri, rule, result) },
+            onRemove = { rule, result -> backupFolders.removeRule(folder.uri, rule.id, result) }
+        )
+    }
 }
 
 @Composable
@@ -67,7 +85,8 @@ private fun BackupHomeScreen(
     folders: List<BackupFolder>?,
     error: String?,
     onAddFolder: () -> Unit,
-    onRemoveFolder: (BackupFolder) -> Unit
+    onRemoveFolder: (BackupFolder) -> Unit,
+    onEditRules: (BackupFolder) -> Unit
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         LazyColumn(
@@ -119,6 +138,9 @@ private fun BackupHomeScreen(
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
+                        TextButton(onClick = { onEditRules(folder) }) {
+                            Text(stringResource(R.string.file_type_rules))
+                        }
                         TextButton(onClick = { onRemoveFolder(folder) }) {
                             Text(stringResource(R.string.remove_folder))
                         }
@@ -132,6 +154,6 @@ private fun BackupHomeScreen(
 @Preview(showBackground = true)
 @Composable
 private fun BackupHomePreview() {
-    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}) }
+    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}, {}) }
 }
 
