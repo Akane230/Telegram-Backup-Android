@@ -38,6 +38,7 @@ import java.util.UUID
 @Composable
 internal fun FileTypeRulesScreen(
     folder: BackupFolder,
+    destinations: List<TelegramDestination>,
     onBack: () -> Unit,
     onSave: (FileTypeRule, (Boolean) -> Unit) -> Unit,
     onRemove: (FileTypeRule, (Boolean) -> Unit) -> Unit
@@ -76,10 +77,16 @@ internal fun FileTypeRulesScreen(
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(rule.matcherLabel(), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            rule.destination?.let { stringResource(R.string.file_rule_send_to, it) }
-                                ?: stringResource(R.string.file_rule_skip)
-                        )
+                        val configured = rule.findDestination(destinations)
+                        val label = rule.destination
+                        when {
+                            label == null -> Text(stringResource(R.string.file_rule_skip))
+                            configured != null -> Text(stringResource(R.string.file_rule_send_to, configured.name))
+                            else -> Text(
+                                stringResource(R.string.telegram_destination_missing, label),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { editorId = rule.id }) {
                                 Text(stringResource(R.string.file_rule_edit))
@@ -99,6 +106,7 @@ internal fun FileTypeRulesScreen(
             FileTypeRuleEditor(
                 id = id,
                 initial = folder.rules.firstOrNull { it.id == id },
+                destinations = destinations,
                 onDismiss = { editorId = null },
                 onSave = onSave
             )
@@ -110,6 +118,7 @@ internal fun FileTypeRulesScreen(
 private fun FileTypeRuleEditor(
     id: String,
     initial: FileTypeRule?,
+    destinations: List<TelegramDestination>,
     onDismiss: () -> Unit,
     onSave: (FileTypeRule, (Boolean) -> Unit) -> Unit
 ) {
@@ -118,11 +127,13 @@ private fun FileTypeRuleEditor(
         mutableStateOf(initial?.extensions.orEmpty().joinToString(", ") { ".$it" })
     }
     var send by rememberSaveable { mutableStateOf(initial?.destination != null) }
-    var destination by rememberSaveable { mutableStateOf(initial?.destination.orEmpty()) }
+    var destinationId by rememberSaveable { mutableStateOf(initial?.destinationId) }
     var showTypes by remember { mutableStateOf(false) }
+    var showDestinations by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by rememberSaveable { mutableStateOf(false) }
     val parsedExtensions = if (type == FileType.EXTENSIONS) parseExtensions(extensions) else emptyList()
+    val selectedDestination = destinations.firstOrNull { it.id == destinationId }
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -178,13 +189,30 @@ private fun FileTypeRuleEditor(
                     )
                 }
                 if (send) {
-                    OutlinedTextField(
-                        value = destination,
-                        onValueChange = { destination = it },
-                        label = { Text(stringResource(R.string.file_rule_destination)) },
-                        singleLine = true,
-                        enabled = !saving
-                    )
+                    Box {
+                        OutlinedButton(
+                            onClick = { showDestinations = true },
+                            enabled = destinations.isNotEmpty() && !saving
+                        ) {
+                            Text(selectedDestination?.name ?: stringResource(R.string.telegram_destination_choose))
+                        }
+                        DropdownMenu(expanded = showDestinations, onDismissRequest = { showDestinations = false }) {
+                            destinations.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.name) },
+                                    onClick = {
+                                        destinationId = option.id
+                                        showDestinations = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (destinations.isEmpty()) {
+                        Text(stringResource(R.string.telegram_destination_create_first))
+                    } else if (selectedDestination == null && initial?.destination != null) {
+                        Text(stringResource(R.string.telegram_destination_missing, initial.destination))
+                    }
                 }
                 if (saveFailed) {
                     Text(stringResource(R.string.file_rule_save_error), color = MaterialTheme.colorScheme.error)
@@ -193,11 +221,12 @@ private fun FileTypeRuleEditor(
         },
         confirmButton = {
             TextButton(
-                enabled = !saving && parsedExtensions != null && (!send || destination.isNotBlank()),
+                enabled = !saving && parsedExtensions != null && (!send || selectedDestination != null),
                 onClick = {
                     saving = true
                     saveFailed = false
-                    val rule = FileTypeRule(id, type, parsedExtensions.orEmpty(), destination.trim().takeIf { send })
+                    val destination = selectedDestination.takeIf { send }
+                    val rule = FileTypeRule(id, type, parsedExtensions.orEmpty(), destination?.name, destination?.id)
                     onSave(rule) { saved ->
                         saving = false
                         if (saved) onDismiss() else saveFailed = true

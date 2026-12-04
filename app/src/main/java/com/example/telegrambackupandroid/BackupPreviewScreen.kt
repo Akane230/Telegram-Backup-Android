@@ -42,6 +42,7 @@ private sealed interface PreviewState {
 @Composable
 internal fun BackupPreviewScreen(
     folder: BackupFolder,
+    destinations: List<TelegramDestination>,
     onBack: () -> Unit,
     onScan: suspend (PreviewOptions) -> List<PreviewRow>?
 ) {
@@ -133,7 +134,7 @@ internal fun BackupPreviewScreen(
                     if (current.rows.isEmpty()) {
                         item { Text(stringResource(R.string.preview_no_files)) }
                     }
-                    items(current.rows) { row -> PreviewFileRow(row) }
+                    items(current.rows) { row -> PreviewFileRow(row, destinations) }
                 }
             }
         }
@@ -141,18 +142,26 @@ internal fun BackupPreviewScreen(
 }
 
 @Composable
-private fun PreviewFileRow(row: PreviewRow) {
+private fun PreviewFileRow(row: PreviewRow, destinations: List<TelegramDestination>) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(row.path, style = MaterialTheme.typography.titleMedium)
             when (val outcome = row.outcome) {
                 is PreviewOutcome.MatchedRule -> {
                     val rule = outcome.rule
-                    val destination = rule.destination
-                    if (destination == null) {
+                    val label = rule.destination
+                    val destination = rule.findDestination(destinations)
+                    if (label == null) {
                         Text(stringResource(R.string.preview_skipped_by_rule, rule.matcherLabel()))
                     } else {
-                        Text(stringResource(R.string.preview_would_send, destination))
+                        if (destination != null) {
+                            Text(stringResource(R.string.preview_would_send, destination.name))
+                        } else {
+                            Text(
+                                stringResource(R.string.telegram_destination_blocked, label),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         Text(stringResource(R.string.preview_matched_rule, rule.matcherLabel()))
                     }
                 }

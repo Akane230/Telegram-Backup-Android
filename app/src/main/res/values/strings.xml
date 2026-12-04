@@ -44,4 +44,26 @@
     <string name="preview_excluded_file">Skipped because this file is excluded</string>
     <string name="preview_excluded_folder">Excluded folder. Its files were skipped.</string>
     <string name="preview_unreadable_folder">Couldn’t scan this subfolder</string>
+    <string name="telegram_destinations">Telegram destinations</string>
+    <string name="telegram_destinations_loading">Loading destinations…</string>
+    <string name="telegram_destinations_unavailable">Couldn’t open saved destinations.</string>
+    <string name="telegram_destinations_retry">Try again</string>
+    <string name="telegram_destinations_hint">Save a bot and chat for your Send rules. Connections will be tested when uploads are available.</string>
+    <string name="telegram_destination_add">Add destination</string>
+    <string name="telegram_destination_edit">Edit destination</string>
+    <string name="telegram_destination_save">Save destination</string>
+    <string name="telegram_destination_choose">Choose a destination</string>
+    <string name="telegram_destination_create_first">Add a chat under Telegram destinations to use a Send rule.</string>
+    <string name="telegram_destination_chat">Numeric chat ID</string>
+    <string name="telegram_destination_chat_value">Chat ID: %1$s</string>
+    <string name="telegram_destination_token">Bot token</string>
+    <string name="telegram_destination_token_hint">Paste the token from BotFather.</string>
+    <string name="telegram_destination_keep_token">Leave blank to keep the saved token.</string>
+    <string name="telegram_destination_invalid_chat">Enter a nonzero numeric chat ID, including the minus sign if present.</string>
+    <string name="telegram_destination_invalid_name">Enter a destination name.</string>
+    <string name="telegram_destination_duplicate_name">A destination already uses this name.</string>
+    <string name="telegram_destination_invalid_token">Enter a bot token in BotFather’s format.</string>
+    <string name="telegram_destination_save_error">Couldn’t save this destination securely. Try again.</string>
+    <string name="telegram_destination_missing">Destination missing (%1$s)</string>
+    <string name="telegram_destination_blocked">Blocked: destination missing (%1$s)</string>
 </resources>

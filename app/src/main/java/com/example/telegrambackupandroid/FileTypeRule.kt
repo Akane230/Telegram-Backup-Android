@@ -11,7 +11,8 @@ internal data class FileTypeRule(
     val id: String,
     val type: FileType,
     val extensions: List<String> = emptyList(),
-    val destination: String? = null
+    val destination: String? = null,
+    val destinationId: String? = null
 ) {
     fun matches(fileName: String, mimeType: String?): Boolean {
         val prefix = type.mimePrefix
