@@ -22,7 +22,7 @@ class BackupPreviewTest {
         assertEquals(
             listOf(
                 PreviewRow("notes.txt", PreviewOutcome.NoMatchingRule),
-                PreviewRow("photo.jpg", PreviewOutcome.MatchedRule(images)),
+                PreviewRow("photo.jpg", PreviewOutcome.MatchedRule(images), PreviewDocument("2", "photo.jpg", "image/jpeg")),
                 PreviewRow("song.mp3", PreviewOutcome.MatchedRule(audio))
             ),
             rows
@@ -49,7 +49,9 @@ class BackupPreviewTest {
             listOf(
                 PreviewRow("Album/private.jpg", PreviewOutcome.ExcludedFile),
                 PreviewRow("Cache", PreviewOutcome.ExcludedFolder),
-                PreviewRow("private.jpg", PreviewOutcome.MatchedRule(images))
+                PreviewRow(
+                    "private.jpg", PreviewOutcome.MatchedRule(images), PreviewDocument("1", "private.jpg", "image/jpeg")
+                )
             ),
             rows
         )

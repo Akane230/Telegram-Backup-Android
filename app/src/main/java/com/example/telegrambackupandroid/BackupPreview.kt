@@ -9,12 +9,14 @@ internal data class PreviewDocument(
     val id: String,
     val name: String,
     val mimeType: String?,
-    val isFolder: Boolean = false
+    val isFolder: Boolean = false,
+    val size: Long? = null
 )
 
 internal data class PreviewRow(
     val path: String,
-    val outcome: PreviewOutcome
+    val outcome: PreviewOutcome,
+    val uploadDocument: PreviewDocument? = null
 )
 
 internal sealed interface PreviewOutcome {
@@ -76,7 +78,10 @@ internal fun buildBackupPreview(
                 val rule = resolveFileTypeRule(rules, document.name, document.mimeType)
                 if (rule == null) PreviewOutcome.NoMatchingRule else PreviewOutcome.MatchedRule(rule)
             }
-            rows.add(PreviewRow(path, outcome))
+            val uploadDocument = document.takeIf {
+                outcome is PreviewOutcome.MatchedRule && outcome.rule.destination != null
+            }
+            rows.add(PreviewRow(path, outcome, uploadDocument))
         }
     }
     return rows.sortedWith(compareBy({ it.path.lowercase() }, { it.path }))

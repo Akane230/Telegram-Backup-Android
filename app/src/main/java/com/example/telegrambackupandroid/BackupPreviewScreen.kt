@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -43,14 +46,20 @@ private sealed interface PreviewState {
 internal fun BackupPreviewScreen(
     folder: BackupFolder,
     destinations: List<TelegramDestination>,
+    backupRunning: Boolean,
     onBack: () -> Unit,
-    onScan: suspend (PreviewOptions) -> List<PreviewRow>?
+    onScan: suspend (PreviewOptions) -> List<PreviewRow>?,
+    onHistory: () -> Unit,
+    onBackup: (List<BackupItem>) -> Unit
 ) {
     var includeSubfolders by rememberSaveable { mutableStateOf(false) }
     var exclusionsText by rememberSaveable { mutableStateOf("") }
     var scanRequest by rememberSaveable { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<PreviewState>(PreviewState.Ready) }
+    var pendingBackup by remember { mutableStateOf<List<BackupItem>?>(null) }
     val excludedPaths = remember(exclusionsText) { parsePreviewExclusions(exclusionsText) }
+    val results = (state as? PreviewState.Results)?.rows
+    val plan = remember(results, destinations) { planManualBackup(results.orEmpty(), destinations) }
 
     LaunchedEffect(scanRequest, folder.accessible, folder.rules) {
         if (scanRequest == 0 || excludedPaths == null) {
@@ -82,6 +91,7 @@ internal fun BackupPreviewScreen(
                         onValueChange = {
                             includeSubfolders = it
                             scanRequest = 0
+                            state = PreviewState.Ready
                         }
                     ),
                     verticalAlignment = Alignment.CenterVertically
@@ -96,6 +106,7 @@ internal fun BackupPreviewScreen(
                     onValueChange = {
                         exclusionsText = it
                         scanRequest = 0
+                        state = PreviewState.Ready
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.preview_exclusions)) },
@@ -119,6 +130,16 @@ internal fun BackupPreviewScreen(
                         scanRequest++
                     }
                 ) { Text(stringResource(R.string.preview_scan)) }
+                TextButton(onClick = onHistory) { Text(stringResource(R.string.backup_history_title)) }
+            }
+            if (results != null) {
+                item {
+                    Button(
+                        enabled = folder.accessible && !backupRunning && plan.any(BackupItem::canUpload),
+                        onClick = { pendingBackup = plan }
+                    ) { Text(stringResource(R.string.back_up_now)) }
+                    if (backupRunning) Text(stringResource(R.string.backup_in_progress))
+                }
             }
             when (val current = state) {
                 PreviewState.Ready -> {
@@ -139,6 +160,51 @@ internal fun BackupPreviewScreen(
             }
         }
     }
+    pendingBackup?.let { items ->
+        BackupConfirmation(
+            items = items,
+            canStart = folder.accessible && !backupRunning,
+            onDismiss = { pendingBackup = null },
+            onConfirm = {
+                pendingBackup = null
+                onBackup(items)
+            }
+        )
+    }
+}
+
+@Composable
+private fun BackupConfirmation(
+    items: List<BackupItem>,
+    canStart: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val eligible = items.filter(BackupItem::canUpload)
+    val targets = eligible.mapNotNull { it.target }.distinctBy { it.id }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.back_up_now)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(stringResource(R.string.backup_confirm_files, eligible.size))
+                targets.forEach { target ->
+                    Text(stringResource(R.string.backup_confirm_chat, target.name, target.chatId.toString()))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = canStart) {
+                Text(stringResource(R.string.backup_send_files))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        }
+    )
 }
 
 @Composable
@@ -154,7 +220,9 @@ private fun PreviewFileRow(row: PreviewRow, destinations: List<TelegramDestinati
                     if (label == null) {
                         Text(stringResource(R.string.preview_skipped_by_rule, rule.matcherLabel()))
                     } else {
-                        if (destination != null) {
+                        if ((row.uploadDocument?.size ?: 0L) > MAX_TELEGRAM_DOCUMENT_BYTES) {
+                            Text(stringResource(R.string.backup_skipped_oversized))
+                        } else if (destination != null) {
                             Text(stringResource(R.string.preview_would_send, destination.name))
                         } else {
                             Text(
