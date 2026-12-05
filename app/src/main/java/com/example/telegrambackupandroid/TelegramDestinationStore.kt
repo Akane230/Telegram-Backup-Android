@@ -19,12 +19,12 @@ internal class StoredTelegramDestination(val destination: TelegramDestination, v
 internal class TelegramDestinationStore(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "telegram-destinations"))
 
-    fun read(): List<StoredTelegramDestination> {
+    fun read(): List<StoredTelegramDestination> = synchronized(LOCK) {
         val encrypted = try {
             file.readFully()
         } catch (exception: FileNotFoundException) {
             if (file.baseFile.exists()) throw exception
-            return emptyList()
+            return@synchronized emptyList()
         }
 
         val headerSize = 1 + NONCE_SIZE
@@ -40,7 +40,7 @@ internal class TelegramDestinationStore(context: Context) {
             plaintext.fill(0)
         }
 
-        return List(data.length()) { index ->
+        List(data.length()) { index ->
             val entry = data.getJSONObject(index)
             StoredTelegramDestination(
                 destination = TelegramDestination(
@@ -53,7 +53,7 @@ internal class TelegramDestinationStore(context: Context) {
         }
     }
 
-    fun write(entries: List<StoredTelegramDestination>) {
+    fun write(entries: List<StoredTelegramDestination>) = synchronized(LOCK) {
         val data = JSONArray()
         for (entry in entries) {
             data.put(JSONObject().apply {
@@ -105,6 +105,7 @@ internal class TelegramDestinationStore(context: Context) {
     }
 
     private companion object {
+        val LOCK = Any()
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "telegram-destination-key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

@@ -41,16 +41,19 @@ internal class BackupPreviewScanner(private val resolver: ContentResolver) {
                 val idColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
                 val nameColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
                 val mimeColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
+                val sizeColumn = cursor.getColumnIndex(Document.COLUMN_SIZE)
                 buildList {
                     while (cursor.moveToNext()) {
                         signal.throwIfCanceled()
                         val id = cursor.getString(idColumn) ?: return null
                         val name = cursor.getString(nameColumn) ?: return null
                         val mimeType = cursor.getString(mimeColumn)
+                        val size = if (sizeColumn < 0 || cursor.isNull(sizeColumn)) null else cursor.getLong(sizeColumn)
                         add(
                             PreviewDocument(
                                 id, name, effectiveMimeType(name, mimeType),
-                                isFolder = mimeType == Document.MIME_TYPE_DIR
+                                isFolder = mimeType == Document.MIME_TYPE_DIR,
+                                size = size
                             )
                         )
                     }
@@ -74,6 +77,8 @@ internal class BackupPreviewScanner(private val resolver: ContentResolver) {
     }
 
     private companion object {
-        val COLUMNS = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val COLUMNS = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE
+        )
     }
 }

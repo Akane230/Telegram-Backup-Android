@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,11 +41,12 @@ import com.example.telegrambackupandroid.ui.theme.TelegramBackupAndroidTheme
 class MainActivity : ComponentActivity() {
     private val backupFolders by viewModels<BackupFolders>()
     private val telegramDestinations by viewModels<TelegramDestinations>()
+    private val manualBackup by viewModels<ManualBackup>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TelegramBackupAndroidTheme { BackupHome(backupFolders, telegramDestinations) } }
+        setContent { TelegramBackupAndroidTheme { BackupHome(backupFolders, telegramDestinations, manualBackup) } }
     }
 
     override fun onResume() {
@@ -54,19 +56,27 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BackupHome(backupFolders: BackupFolders, telegramDestinations: TelegramDestinations) {
+private fun BackupHome(
+    backupFolders: BackupFolders,
+    telegramDestinations: TelegramDestinations,
+    manualBackup: ManualBackup
+) {
     val folders by backupFolders.folders.collectAsState()
     val error by backupFolders.error.collectAsState()
     val destinationState by telegramDestinations.state.collectAsState()
+    val progress by manualBackup.progress.collectAsState()
     val destinations = (destinationState as? TelegramDestinationsState.Ready)?.items.orEmpty()
     var editingFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var previewFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var managingDestinations by rememberSaveable { mutableStateOf(false) }
+    val previewStateHolder = rememberSaveableStateHolder()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(backupFolders::add)
     }
     val folder = folders?.firstOrNull { it.uri.toString() == editingFolder }
     val preview = folders?.firstOrNull { it.uri.toString() == previewFolder }
+    val history = folders?.firstOrNull { it.uri.toString() == historyFolder }
 
     if (managingDestinations) {
         val closeDestinations = { managingDestinations = false }
@@ -77,12 +87,33 @@ private fun BackupHome(backupFolders: BackupFolders, telegramDestinations: Teleg
             onRetry = telegramDestinations::reload,
             onSave = telegramDestinations::save
         )
+    } else if (history != null) {
+        val closeHistory = { historyFolder = null }
+        BackHandler(onBack = closeHistory)
+        BackupHistoryScreen(history, manualBackup, onBack = closeHistory)
     } else if (preview != null) {
         val context = LocalContext.current
         val scanner = remember(context) { BackupPreviewScanner(context.contentResolver) }
-        val closePreview = { previewFolder = null }
+        val closePreview = {
+            previewStateHolder.removeState(preview.uri.toString())
+            previewFolder = null
+        }
         BackHandler(onBack = closePreview)
-        BackupPreviewScreen(preview, destinations, onBack = closePreview, onScan = { scanner.scan(preview, it) })
+        previewStateHolder.SaveableStateProvider(preview.uri.toString()) {
+            BackupPreviewScreen(
+                folder = preview,
+                destinations = destinations,
+                backupRunning = progress != null,
+                onBack = closePreview,
+                onScan = { scanner.scan(preview, it) },
+                onHistory = { historyFolder = preview.uri.toString() },
+                onBackup = { items ->
+                    if (manualBackup.start(preview, items)) {
+                        historyFolder = preview.uri.toString()
+                    }
+                }
+            )
+        }
     } else if (folder == null) {
         BackupHomeScreen(
             folders = folders,
@@ -131,8 +162,8 @@ private fun BackupHomeScreen(
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("Backup not active", style = MaterialTheme.typography.titleMedium)
-                        Text("Telegram uploads aren’t connected yet. No files will be sent.",
+                        Text(stringResource(R.string.manual_backup_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.manual_backup_hint),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = onManageDestinations) {
                             Text(stringResource(R.string.telegram_destinations))
@@ -172,7 +203,7 @@ private fun BackupHomeScreen(
                         TextButton(onClick = { onEditRules(folder) }) {
                             Text(stringResource(R.string.file_type_rules))
                         }
-                        TextButton(onClick = { onPreview(folder) }, enabled = folder.accessible) {
+                        TextButton(onClick = { onPreview(folder) }) {
                             Text(stringResource(R.string.backup_preview))
                         }
                         TextButton(onClick = { onRemoveFolder(folder) }) {
