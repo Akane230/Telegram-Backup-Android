@@ -70,6 +70,7 @@ private fun BackupHome(
     var previewFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var historyFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var managingDestinations by rememberSaveable { mutableStateOf(false) }
+    var configuringDownloads by rememberSaveable { mutableStateOf(false) }
     val previewStateHolder = rememberSaveableStateHolder()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(backupFolders::add)
@@ -122,7 +123,8 @@ private fun BackupHome(
             onRemoveFolder = { backupFolders.remove(it.uri) },
             onEditRules = { editingFolder = it.uri.toString() },
             onPreview = { previewFolder = it.uri.toString() },
-            onManageDestinations = { managingDestinations = true }
+            onManageDestinations = { managingDestinations = true },
+            onConfigureDownloads = { configuringDownloads = true }
         )
     } else {
         val closeRules = { editingFolder = null }
@@ -135,6 +137,13 @@ private fun BackupHome(
             onRemove = { rule, result -> backupFolders.removeRule(folder.uri, rule.id, result) }
         )
     }
+    if (configuringDownloads) {
+        DownloadsSettingsDialog(
+            initial = folders?.firstNotNullOfOrNull { it.downloads?.mode },
+            onDismiss = { configuringDownloads = false },
+            onSave = backupFolders::configureDownloads
+        )
+    }
 }
 
 @Composable
@@ -145,7 +154,8 @@ private fun BackupHomeScreen(
     onRemoveFolder: (BackupFolder) -> Unit,
     onEditRules: (BackupFolder) -> Unit,
     onPreview: (BackupFolder) -> Unit,
-    onManageDestinations: () -> Unit
+    onManageDestinations: () -> Unit,
+    onConfigureDownloads: () -> Unit
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         LazyColumn(
@@ -190,15 +200,31 @@ private fun BackupHomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (folders != null && folders.none { it.downloads != null }) {
+                item {
+                    TextButton(onClick = onConfigureDownloads) {
+                        Text(stringResource(R.string.downloads_add))
+                    }
+                }
+            }
             items(folders.orEmpty(), key = { it.uri.toString() }) { folder ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(folder.name, style = MaterialTheme.typography.titleMedium)
+                        folder.downloads?.let { Text(stringResource(it.mode.label)) }
                         if (!folder.accessible) {
                             Text(
-                                stringResource(R.string.folder_unavailable),
+                                stringResource(
+                                    if (folder.downloads == null) R.string.folder_unavailable
+                                    else R.string.downloads_unavailable
+                                ),
                                 color = MaterialTheme.colorScheme.error
                             )
+                        }
+                        if (folder.downloads != null) {
+                            TextButton(onClick = onConfigureDownloads) {
+                                Text(stringResource(R.string.downloads_settings))
+                            }
                         }
                         TextButton(onClick = { onEditRules(folder) }) {
                             Text(stringResource(R.string.file_type_rules))
@@ -219,6 +245,6 @@ private fun BackupHomeScreen(
 @Preview(showBackground = true)
 @Composable
 private fun BackupHomePreview() {
-    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}, {}, {}, {}) }
+    TelegramBackupAndroidTheme { BackupHomeScreen(emptyList(), null, {}, {}, {}, {}, {}, {}) }
 }
 

@@ -23,6 +23,8 @@ internal data class BackupProgress(val folder: Uri, val completed: Int, val tota
 
 internal class ManualBackup(application: Application) : AndroidViewModel(application) {
     private val resolver = application.contentResolver
+    private val downloads = DownloadsSource()
+    private val downloadsSettings = DownloadsSettingsStore(application)
     private val stagingDirectory = File(application.cacheDir, "manual-backup")
     private val credentials = TelegramDestinationStore(application)
     private val history = BackupHistory(application)
@@ -76,7 +78,7 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
             val record = item.target?.let { target ->
                 saved[target.id]?.takeIf { it.destination.chatId == target.chatId }
             }
-            processItem(run, folder.uri, item, record)
+            processItem(run, folder, item, record)
             mutableProgress.value = BackupProgress(folder.uri, index + 1, items.size)
         }
         history.finishRun(run)
@@ -84,7 +86,7 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
 
     private suspend fun processItem(
         run: Long,
-        tree: Uri,
+        folder: BackupFolder,
         item: BackupItem,
         record: StoredTelegramDestination?
     ) {
@@ -97,6 +99,7 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
                     if (outcome.rule.destination == null) BackupResult.RULE_SKIP else BackupResult.DESTINATION_MISSING
                 PreviewOutcome.NoMatchingRule -> BackupResult.NO_RULE
                 PreviewOutcome.ExcludedFile, PreviewOutcome.ExcludedFolder -> BackupResult.EXCLUDED
+                PreviewOutcome.ExistingAtSetup -> BackupResult.EXISTING_AT_SETUP
                 PreviewOutcome.UnreadableFolder -> BackupResult.UNREADABLE
             }
             history.record(run, row.path, reason, destinationName)
@@ -108,6 +111,28 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
             return
         }
 
+        val (source, documentKey) = if (folder.downloads != null) {
+            val resolved = if (downloadsSettings.isCurrent(folder.downloads)) downloads.resolveFile(document.id) else null
+            if (resolved == null) {
+                history.record(run, row.path, BackupResult.UNREADABLE, record.destination.name)
+                return
+            }
+            val (uri, currentDocument) = resolved
+            if (folder.downloads.wasPresent(currentDocument)) {
+                history.record(run, row.path, BackupResult.EXISTING_AT_SETUP, record.destination.name)
+                return
+            }
+            if (document.fileKey != null && document.fileKey != currentDocument.fileKey) {
+                history.record(run, row.path, BackupResult.UNREADABLE, record.destination.name)
+                return
+            }
+            uri to uri.toString()
+        } else {
+            val tree = folder.uri
+            DocumentsContract.buildDocumentUriUsingTree(tree, document.id) to
+                DocumentsContract.buildDocumentUri(checkNotNull(tree.authority), document.id).toString()
+        }
+
         val file = try {
             File.createTempFile("document-", ".part", stagingDirectory)
         } catch (_: IOException) {
@@ -115,7 +140,6 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
             return
         }
         try {
-            val source = DocumentsContract.buildDocumentUriUsingTree(tree, document.id)
             val digest = try {
                 stageDocument(source, file)
             } catch (_: IOException) {
@@ -131,8 +155,14 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
             }
 
             currentCoroutineContext().ensureActive()
+            if (folder.downloads != null &&
+                (!downloadsSettings.isCurrent(folder.downloads) || !downloads.hasPermission())
+            ) {
+                history.record(run, row.path, BackupResult.UNREADABLE, record.destination.name)
+                return
+            }
             val identity = UploadIdentity(
-                document = DocumentsContract.buildDocumentUri(checkNotNull(tree.authority), document.id).toString(),
+                document = documentKey,
                 digest = digest,
                 chat = telegramChatKey(record.destination.chatId, record.token.substringBefore(':'))
             )

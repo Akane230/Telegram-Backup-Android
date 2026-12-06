@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,12 +22,15 @@ internal data class BackupFolder(
     val uri: Uri,
     val name: String,
     val accessible: Boolean,
-    val rules: List<FileTypeRule>
+    val rules: List<FileTypeRule>,
+    val downloads: DownloadsConfiguration? = null
 )
 
 internal class BackupFolders(application: Application) : AndroidViewModel(application) {
     private val resolver = application.contentResolver
     private val selections = application.getSharedPreferences("backup_folders", Context.MODE_PRIVATE)
+    private val downloadsSource = DownloadsSource()
+    private val downloadsSettings = DownloadsSettingsStore(application)
     private val operations = Mutex()
     private val mutableFolders = MutableStateFlow<List<BackupFolder>?>(null)
     private val mutableError = MutableStateFlow<Int?>(null)
@@ -55,10 +59,31 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
 
     fun remove(uri: Uri) = updateFolders {
         if (selections.edit().remove(uri.toString()).remove(rulesKey(uri)).commit()) {
-            releaseReadGrant(uri)
-            null
+            if (uri == downloadsSource.folderUri) {
+                if (downloadsSettings.remove()) null else R.string.folder_remove_error
+            } else {
+                releaseReadGrant(uri)
+                null
+            }
         } else {
             R.string.folder_remove_error
+        }
+    }
+
+    fun configureDownloads(mode: DownloadsMode, onSaved: (Int?) -> Unit) = updateFolders(onSaved) {
+        if (!downloadsSource.isAccessible()) return@updateFolders R.string.downloads_unavailable
+
+        val previous = downloadsSettings.read()
+        if (previous?.mode == mode) return@updateFolders null
+        val baseline = if (mode == DownloadsMode.NEW_ONLY) {
+            downloadsSource.readBaseline() ?: return@updateFolders R.string.downloads_baseline_error
+        } else {
+            emptySet()
+        }
+        if (downloadsSettings.save(DownloadsConfiguration(mode, baseline, UUID.randomUUID().toString()))) {
+            null
+        } else {
+            R.string.downloads_save_error
         }
     }
 
@@ -84,7 +109,9 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val saved = operations.withLock {
                 val updatedRules = withContext(Dispatchers.IO) {
-                    if (!selections.contains(uri.toString())) return@withContext null
+                    val selected = if (uri == downloadsSource.folderUri) downloadsSettings.read() != null
+                    else selections.contains(uri.toString())
+                    if (!selected) return@withContext null
 
                     val rules = change(readRules(uri))
                     val data = JSONArray()
@@ -111,7 +138,7 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
         }
     }
 
-    private fun updateFolders(change: (() -> Int?)? = null) {
+    private fun updateFolders(onSaved: ((Int?) -> Unit)? = null, change: (suspend () -> Int?)? = null) {
         viewModelScope.launch {
             operations.withLock {
                 val (updatedFolders, error) = withContext(Dispatchers.IO) {
@@ -120,7 +147,8 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
                     readFolders() to error
                 }
                 mutableFolders.value = updatedFolders
-                if (change != null) mutableError.value = error
+                if (onSaved != null) onSaved(error)
+                else if (change != null) mutableError.value = error
             }
         }
     }
@@ -138,13 +166,25 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
 
     private fun readFolders(): List<BackupFolder> {
         val grants = readGrants()
-        return selections.all.mapNotNull { (key, savedName) ->
+        val selectedFolders = selections.all.mapNotNull { (key, savedName) ->
             if (savedName !is String || !key.startsWith("content://")) return@mapNotNull null
 
             val uri = Uri.parse(key)
             val currentName = if (uri in grants) readFolderName(uri) else null
             BackupFolder(uri, currentName ?: savedName, currentName != null, readRules(uri))
-        }.sortedBy { it.name.lowercase() }
+        }
+        val config = downloadsSettings.read()
+        val downloadsFolder = config?.let {
+            val uri = downloadsSource.folderUri
+            BackupFolder(
+                uri,
+                getApplication<Application>().getString(R.string.downloads_folder),
+                downloadsSource.isAccessible(),
+                readRules(uri),
+                config
+            )
+        }
+        return (selectedFolders + listOfNotNull(downloadsFolder)).sortedBy { it.name.lowercase() }
     }
 
     private fun rulesKey(uri: Uri) = "rules/$uri"

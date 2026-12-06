@@ -122,6 +122,7 @@ private fun HistoryResultRow(entry: HistoryEntry) {
                 BackupResult.NETWORK_FAILED -> R.string.backup_failed_network
                 BackupResult.TELEGRAM_REJECTED -> R.string.backup_failed_telegram
                 BackupResult.RATE_LIMITED -> R.string.backup_failed_rate_limit
+                BackupResult.EXISTING_AT_SETUP -> R.string.downloads_skipped_existing
             }
             Text(stringResource(label))
         }
