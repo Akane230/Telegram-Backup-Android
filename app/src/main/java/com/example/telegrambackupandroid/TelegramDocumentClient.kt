@@ -6,12 +6,26 @@ import java.io.IOException
 import java.net.URL
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONException
 import org.json.JSONObject
 
 internal class TelegramDocumentClient {
-    fun send(file: File, name: String, credentials: StoredTelegramDestination): TelegramUploadResult {
-        val chatId = credentials.destination.chatId
+    suspend fun send(file: File, name: String, credentials: StoredTelegramDestination): TelegramUploadResult =
+        suspendCancellableCoroutine { continuation ->
+            val connection = try {
+                URL("https://api.telegram.org/bot${credentials.token}/sendDocument")
+                    .openConnection() as HttpsURLConnection
+            } catch (_: IOException) {
+                continuation.resumeWith(Result.success(TelegramUploadResult(BackupResult.NETWORK_FAILED)))
+                return@suspendCancellableCoroutine
+            }
+            continuation.invokeOnCancellation { connection.disconnect() }
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            continuation.resumeWith(runCatching { send(connection, file, name, credentials.destination.chatId) })
+        }
+
+    private fun send(connection: HttpsURLConnection, file: File, name: String, chatId: Long): TelegramUploadResult {
         val boundary = "telegram-backup-${UUID.randomUUID()}"
         val uploadName = name.map { char ->
             if (char.isISOControl() || char == '"' || char == '\\' || char == '/') '_' else char
@@ -23,8 +37,6 @@ internal class TelegramDocumentClient {
             ).encodeToByteArray()
         val footer = "\r\n--$boundary--\r\n".encodeToByteArray()
 
-        val connection = URL("https://api.telegram.org/bot${credentials.token}/sendDocument")
-            .openConnection() as HttpsURLConnection
         var mayHaveSent = false
         return try {
             connection.requestMethod = "POST"

@@ -6,6 +6,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="downloads_settings.xml" />
+        <exclude domain="sharedpref" path="automatic_backup.xml" />
+        <exclude domain="database" path="androidx.work.workdb" />
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -13,5 +15,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="downloads_settings.xml" />
+        <exclude domain="sharedpref" path="automatic_backup.xml" />
+        <exclude domain="database" path="androidx.work.workdb" />
     </device-transfer>
 </data-extraction-rules>
