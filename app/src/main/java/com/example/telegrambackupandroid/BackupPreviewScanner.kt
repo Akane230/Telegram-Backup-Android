@@ -12,8 +12,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 internal class BackupPreviewScanner(private val resolver: ContentResolver) {
+    private val downloads = DownloadsSource()
+
     suspend fun scan(folder: BackupFolder, options: PreviewOptions): List<PreviewRow>? =
         withContext(Dispatchers.IO) {
+            if (folder.downloads != null) return@withContext downloads.scan(folder, options)
             suspendCancellableCoroutine { continuation ->
                 val signal = CancellationSignal()
                 continuation.invokeOnCancellation { signal.cancel() }

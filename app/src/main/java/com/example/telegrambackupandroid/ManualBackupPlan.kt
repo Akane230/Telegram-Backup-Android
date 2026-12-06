@@ -35,7 +35,8 @@ internal enum class BackupResult {
     PREVIOUS_UNCONFIRMED,
     NETWORK_FAILED,
     TELEGRAM_REJECTED,
-    RATE_LIMITED
+    RATE_LIMITED,
+    EXISTING_AT_SETUP
 }
 
 internal data class TelegramUploadResult(val status: BackupResult, val messageId: Long? = null)

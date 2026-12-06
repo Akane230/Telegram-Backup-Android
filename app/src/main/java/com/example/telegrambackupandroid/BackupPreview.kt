@@ -10,7 +10,8 @@ internal data class PreviewDocument(
     val name: String,
     val mimeType: String?,
     val isFolder: Boolean = false,
-    val size: Long? = null
+    val size: Long? = null,
+    val fileKey: String? = null
 )
 
 internal data class PreviewRow(
@@ -24,6 +25,7 @@ internal sealed interface PreviewOutcome {
     data object NoMatchingRule : PreviewOutcome
     data object ExcludedFile : PreviewOutcome
     data object ExcludedFolder : PreviewOutcome
+    data object ExistingAtSetup : PreviewOutcome
     data object UnreadableFolder : PreviewOutcome
 }
 
@@ -43,6 +45,7 @@ internal fun buildBackupPreview(
     rootId: String,
     rules: List<FileTypeRule>,
     options: PreviewOptions,
+    downloads: DownloadsConfiguration? = null,
     readChildren: (String) -> List<PreviewDocument>?
 ): List<PreviewRow>? {
     val pending = ArrayDeque<PendingFolder>()
@@ -74,6 +77,8 @@ internal fun buildBackupPreview(
 
             val outcome = if (path in options.excludedPaths) {
                 PreviewOutcome.ExcludedFile
+            } else if (downloads?.wasPresent(document) == true) {
+                PreviewOutcome.ExistingAtSetup
             } else {
                 val rule = resolveFileTypeRule(rules, document.name, document.mimeType)
                 if (rule == null) PreviewOutcome.NoMatchingRule else PreviewOutcome.MatchedRule(rule)

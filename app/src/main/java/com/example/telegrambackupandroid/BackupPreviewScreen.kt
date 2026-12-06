@@ -61,7 +61,7 @@ internal fun BackupPreviewScreen(
     val results = (state as? PreviewState.Results)?.rows
     val plan = remember(results, destinations) { planManualBackup(results.orEmpty(), destinations) }
 
-    LaunchedEffect(scanRequest, folder.accessible, folder.rules) {
+    LaunchedEffect(scanRequest, folder.accessible, folder.rules, folder.downloads?.revision) {
         if (scanRequest == 0 || excludedPaths == null) {
             state = PreviewState.Ready
         } else if (!folder.accessible) {
@@ -82,6 +82,7 @@ internal fun BackupPreviewScreen(
                 TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_folders)) }
                 Text(stringResource(R.string.backup_preview), style = MaterialTheme.typography.headlineMedium)
                 Text(folder.name, style = MaterialTheme.typography.titleMedium)
+                folder.downloads?.let { Text(stringResource(it.mode.label)) }
             }
             item {
                 Row(
@@ -144,7 +145,11 @@ internal fun BackupPreviewScreen(
             when (val current = state) {
                 PreviewState.Ready -> {
                     if (!folder.accessible) {
-                        item { Text(stringResource(R.string.folder_unavailable), color = MaterialTheme.colorScheme.error) }
+                        item {
+                            val message = if (folder.downloads == null) R.string.folder_unavailable
+                                else R.string.downloads_unavailable
+                            Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
                 PreviewState.Scanning -> item { Text(stringResource(R.string.preview_scanning)) }
@@ -236,6 +241,7 @@ private fun PreviewFileRow(row: PreviewRow, destinations: List<TelegramDestinati
                 PreviewOutcome.NoMatchingRule -> Text(stringResource(R.string.preview_no_matching_rule))
                 PreviewOutcome.ExcludedFile -> Text(stringResource(R.string.preview_excluded_file))
                 PreviewOutcome.ExcludedFolder -> Text(stringResource(R.string.preview_excluded_folder))
+                PreviewOutcome.ExistingAtSetup -> Text(stringResource(R.string.downloads_skipped_existing))
                 PreviewOutcome.UnreadableFolder -> Text(
                     stringResource(R.string.preview_unreadable_folder),
                     color = MaterialTheme.colorScheme.error

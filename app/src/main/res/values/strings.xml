@@ -94,4 +94,21 @@
     <string name="backup_failed_network">Failed to connect. Try again when the network is available.</string>
     <string name="backup_failed_telegram">Failed because Telegram rejected the request. Check your bot and chat settings.</string>
     <string name="backup_failed_rate_limit">Failed because Telegram is rate limiting requests. Try again later.</string>
+    <string name="downloads_folder">Downloads</string>
+    <string name="downloads_add">Add Downloads</string>
+    <string name="downloads_settings">Downloads settings</string>
+    <string name="downloads_save">Save</string>
+    <string name="downloads_permission_explanation">Android requires All files access for the top-level Downloads folder. This app uses it to read Downloads only after you add it here.</string>
+    <string name="downloads_open_settings">Open Android settings</string>
+    <string name="downloads_open_settings_error">Couldn’t open Android’s All files access settings.</string>
+    <string name="downloads_permission_declined">All files access is off. You can still add folders with the regular picker.</string>
+    <string name="downloads_unavailable">Downloads is unavailable. Check All files access in Downloads settings.</string>
+    <string name="downloads_new_only">New files only</string>
+    <string name="downloads_new_hint">Skip files already in Downloads when this mode takes effect.</string>
+    <string name="downloads_include_existing">Include existing files</string>
+    <string name="downloads_include_hint">Use your file-type rules for existing and new files. Review the preview before sending.</string>
+    <string name="downloads_saving">Setting up Downloads…</string>
+    <string name="downloads_baseline_error">Couldn’t list all existing files in Downloads. Try again before enabling New files only.</string>
+    <string name="downloads_save_error">Couldn’t save Downloads settings. Try again.</string>
+    <string name="downloads_skipped_existing">Skipped because this file was already in Downloads at setup</string>
 </resources>
