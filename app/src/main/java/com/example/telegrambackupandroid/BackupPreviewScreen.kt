@@ -60,6 +60,9 @@ internal fun BackupPreviewScreen(
     val excludedPaths = remember(exclusionsText) { parsePreviewExclusions(exclusionsText) }
     val results = (state as? PreviewState.Results)?.rows
     val plan = remember(results, destinations) { planManualBackup(results.orEmpty(), destinations) }
+    val reviewedOptions = if (results != null && excludedPaths != null &&
+        results.none { it.outcome == PreviewOutcome.UnreadableFolder }
+    ) PreviewOptions(includeSubfolders, excludedPaths) else null
 
     LaunchedEffect(scanRequest, folder.accessible, folder.rules, folder.downloads?.revision) {
         if (scanRequest == 0 || excludedPaths == null) {
@@ -140,6 +143,14 @@ internal fun BackupPreviewScreen(
                         onClick = { pendingBackup = plan }
                     ) { Text(stringResource(R.string.back_up_now)) }
                     if (backupRunning) Text(stringResource(R.string.backup_in_progress))
+                }
+            }
+            item {
+                AutomaticBackupControls(folder, destinations, reviewedOptions) { saved ->
+                    includeSubfolders = saved.includeSubfolders
+                    exclusionsText = saved.excludedPaths.joinToString("\n")
+                    state = PreviewState.Scanning
+                    scanRequest++
                 }
             }
             when (val current = state) {

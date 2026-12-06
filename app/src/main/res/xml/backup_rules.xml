@@ -7,6 +7,8 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="downloads_settings.xml" />
+    <exclude domain="sharedpref" path="automatic_backup.xml" />
+    <exclude domain="database" path="androidx.work.workdb" />
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

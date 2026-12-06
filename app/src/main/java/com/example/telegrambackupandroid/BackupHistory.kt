@@ -8,7 +8,7 @@ import java.io.File
 
 internal data class UploadIdentity(val document: String, val digest: String, val chat: String)
 
-internal data class HistoryRun(val id: Long, val startedAt: Long, val complete: Boolean)
+internal data class HistoryRun(val id: Long, val startedAt: Long, val complete: Boolean, val automatic: Boolean)
 
 internal data class HistoryEntry(
     val path: String,
@@ -25,7 +25,7 @@ internal sealed interface UploadClaim {
 internal class BackupHistory(
     context: Context,
     file: File = File(context.noBackupFilesDir, "manual-backup.db")
-) : SQLiteOpenHelper(context, file.absolutePath, null, 1) {
+) : SQLiteOpenHelper(context, file.absolutePath, null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -34,7 +34,8 @@ internal class BackupHistory(
                 id INTEGER PRIMARY KEY,
                 folder TEXT NOT NULL,
                 started INTEGER NOT NULL,
-                complete INTEGER NOT NULL DEFAULT 0
+                complete INTEGER NOT NULL DEFAULT 0,
+                automatic INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -59,13 +60,16 @@ internal class BackupHistory(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Backup history is missing a database migration")
+        check(oldVersion == 1 && newVersion == 2) { "Backup history is missing a database migration" }
+        db.execSQL("ALTER TABLE runs ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
     }
 
-    fun startRun(folder: String): Long = writableDatabase.insertOrThrow("runs", null, ContentValues().apply {
-        put("folder", folder)
-        put("started", System.currentTimeMillis())
-    })
+    fun startRun(folder: String, automatic: Boolean = false): Long =
+        writableDatabase.insertOrThrow("runs", null, ContentValues().apply {
+            put("folder", folder)
+            put("started", System.currentTimeMillis())
+            put("automatic", if (automatic) 1 else 0)
+        })
 
     fun finishRun(run: Long) {
         check(writableDatabase.update("runs", ContentValues().apply { put("complete", 1) }, "id = ?", arrayOf("$run")) == 1)
@@ -118,11 +122,11 @@ internal class BackupHistory(
     }
 
     fun runsFor(folder: String): List<HistoryRun> = readableDatabase.rawQuery(
-        "SELECT id, started, complete FROM runs WHERE folder = ? ORDER BY id DESC", arrayOf(folder)
+        "SELECT id, started, complete, automatic FROM runs WHERE folder = ? ORDER BY id DESC", arrayOf(folder)
     ).use { cursor ->
         buildList {
             while (cursor.moveToNext()) {
-                add(HistoryRun(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2) != 0))
+                add(HistoryRun(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2) != 0, cursor.getInt(3) != 0))
             }
         }
     }

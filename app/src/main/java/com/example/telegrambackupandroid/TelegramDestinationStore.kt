@@ -19,6 +19,11 @@ internal class StoredTelegramDestination(val destination: TelegramDestination, v
 internal class TelegramDestinationStore(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "telegram-destinations"))
 
+    fun readVersioned(): Pair<List<StoredTelegramDestination>, Long> =
+        synchronized(LOCK) { read() to revision }
+
+    fun isCurrent(version: Long): Boolean = synchronized(LOCK) { version == revision }
+
     fun read(): List<StoredTelegramDestination> = synchronized(LOCK) {
         val encrypted = try {
             file.readFully()
@@ -79,6 +84,7 @@ internal class TelegramDestinationStore(context: Context) {
             output.write(cipher.iv)
             output.write(encrypted)
             file.finishWrite(output)
+            revision++
         } catch (exception: Exception) {
             file.failWrite(output)
             throw exception
@@ -106,6 +112,7 @@ internal class TelegramDestinationStore(context: Context) {
 
     private companion object {
         val LOCK = Any()
+        var revision = 0L
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "telegram-destination-key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

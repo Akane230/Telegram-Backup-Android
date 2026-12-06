@@ -82,8 +82,12 @@ internal fun BackupHistoryScreen(folder: BackupFolder, backup: ManualBackup, onB
                 else -> {
                     item {
                         Text(dateFormat.format(Date(displayed.startedAt)), style = MaterialTheme.typography.titleMedium)
+                        if (displayed.automatic) Text(stringResource(R.string.automatic_backup_title))
                         if (!displayed.complete && current == null) {
                             Text(stringResource(R.string.backup_history_interrupted))
+                        }
+                        if (displayed.automatic && displayed.complete && entries.isEmpty()) {
+                            Text(stringResource(R.string.automatic_backup_no_uploads))
                         }
                     }
                     items(entries) { entry -> HistoryResultRow(entry) }
