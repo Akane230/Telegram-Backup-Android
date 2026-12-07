@@ -11,12 +11,25 @@ import com.example.telegrambackupandroid.backup.buildBackupPreview
 import com.example.telegrambackupandroid.backup.PreviewDocument
 import com.example.telegrambackupandroid.backup.PreviewOptions
 import com.example.telegrambackupandroid.backup.PreviewRow
+import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupPreview
+import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupReview
+import com.example.telegrambackupandroid.backup.schedule.automaticBackupScope
+import com.example.telegrambackupandroid.telegram.TelegramDestinationStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 internal class BackupPreviewScanner(private val resolver: ContentResolver) {
     private val downloads = DownloadsSource()
+
+    suspend fun scanForReview(
+        folder: BackupFolder,
+        options: PreviewOptions,
+        destinations: TelegramDestinationStore
+    ): AutomaticBackupPreview? = withContext(Dispatchers.IO) {
+        if (!folder.accessible) return@withContext null
+        AutomaticBackupReview.scan(folder.automaticBackupScope(options), destinations::read) { scan(folder, it) }
+    }
 
     suspend fun scan(folder: BackupFolder, options: PreviewOptions): List<PreviewRow>? =
         withContext(Dispatchers.IO) {
@@ -43,7 +56,10 @@ internal class BackupPreviewScanner(private val resolver: ContentResolver) {
         return try {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
             resolver.query(children, COLUMNS, null, null, null, signal)?.use { cursor ->
-                if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING)) return null
+                val extras = cursor.extras
+                if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+                    extras.getString(DocumentsContract.EXTRA_ERROR) != null
+                ) return null
 
                 val idColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
                 val nameColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)

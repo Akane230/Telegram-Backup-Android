@@ -11,15 +11,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.workDataOf
 import androidx.work.WorkManager
 import com.example.telegrambackupandroid.AutomaticBackupWorker
-import com.example.telegrambackupandroid.backup.FileTypeRule
 import com.example.telegrambackupandroid.backup.PreviewOptions
-import com.example.telegrambackupandroid.source.BackupFolder
 import com.example.telegrambackupandroid.source.BackupFolderReader
-import com.example.telegrambackupandroid.telegram.findDestination
-import com.example.telegrambackupandroid.telegram.StoredTelegramDestination
-import com.example.telegrambackupandroid.telegram.TelegramDestination
 import com.example.telegrambackupandroid.telegram.TelegramDestinationStore
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import kotlinx.coroutines.channels.awaitClose
@@ -43,32 +37,6 @@ internal data class AutomaticBackupSchedule(
     val charging: Boolean,
     val approval: String
 )
-
-internal fun automaticBackupApproval(
-    rules: List<FileTypeRule>,
-    downloadsRevision: String?,
-    credentials: List<StoredTelegramDestination>
-): String {
-    val fields = buildList {
-        add(downloadsRevision.orEmpty())
-        add(rules.size.toString())
-        val saved = credentials.associateBy { it.destination.id }
-        for (rule in rules) {
-            add(rule.id)
-            add(rule.type.name)
-            add(rule.extensions.joinToString(","))
-            add(rule.destination.orEmpty())
-            add(rule.destinationId.orEmpty())
-            val target = saved[rule.destinationId]
-            add(target?.destination?.name.orEmpty())
-            add(target?.destination?.chatId?.toString().orEmpty())
-            add(target?.token?.substringBefore(':').orEmpty())
-        }
-    }
-    val encoded = fields.joinToString("") { "${it.length}:$it" }
-    return MessageDigest.getInstance("SHA-256").digest(encoded.encodeToByteArray())
-        .joinToString("") { "%02x".format(it) }
-}
 
 internal class AutomaticBackupStore(context: Context) {
     private val preferences = context.getSharedPreferences("automatic_backup", Context.MODE_PRIVATE)
@@ -134,44 +102,39 @@ internal class AutomaticBackupScheduler(context: Context) {
     fun observe(uri: Uri): Flow<AutomaticBackupSchedule?> = store.observe(uri)
 
     suspend fun enable(
-        folder: BackupFolder,
-        destinations: List<TelegramDestination>,
-        options: PreviewOptions,
+        review: AutomaticBackupReview,
         unmetered: Boolean,
         charging: Boolean
     ): Boolean = withContext(Dispatchers.IO) {
         CHANGES.withLock {
-            val current = BackupFolderReader(context).readFolder(folder.uri)
-            if (current?.accessible != true || current.rules != folder.rules ||
-                current.downloads?.revision != folder.downloads?.revision
-            ) return@withLock false
-
-            val credentials = TelegramDestinationStore(context).read()
-            val savedDestinations = credentials.map { it.destination }
-            val reviewed = folder.rules.mapNotNull { it.findDestination(destinations) }.toSet()
-            val configured = folder.rules.mapNotNull { it.findDestination(savedDestinations) }.toSet()
-            if (reviewed.isEmpty() || reviewed != configured) return@withLock false
-
+            val uri = Uri.parse(review.scope.folderUri)
+            val options = review.scope.options
             val schedule = AutomaticBackupSchedule(
                 UUID.randomUUID().toString(), AutomaticBackupStatus.ENABLED, options,
-                unmetered, charging, automaticBackupApproval(folder.rules, folder.downloads?.revision, credentials)
+                unmetered, charging, review.approval
             )
-            val previous = store.read(folder.uri)
-            if (!store.save(folder.uri, schedule)) return@withLock false
+            val previous = store.read(uri)
             val network = if (unmetered) NetworkType.UNMETERED else NetworkType.CONNECTED
             val request = PeriodicWorkRequestBuilder<AutomaticBackupWorker>(15, TimeUnit.MINUTES)
                 .setInitialDelay(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(network).setRequiresCharging(charging).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .setInputData(workDataOf(FOLDER to folder.uri.toString(), REVISION to schedule.revision))
+                .setInputData(workDataOf(FOLDER to uri.toString(), REVISION to schedule.revision))
                 .build()
+
+            val destinations = TelegramDestinationStore(context)
+            val (credentials, version) = destinations.readVersioned()
+            val current = BackupFolderReader(context).readFolder(uri)
+            val scope = current?.takeIf { it.accessible && destinations.isCurrent(version) }?.automaticBackupScope(options)
+            if (!review.revalidate(scope, credentials)) return@withLock false
+            if (!store.save(uri, schedule)) return@withLock false
             try {
                 WorkManager.getInstance(context)
-                    .enqueueUniquePeriodicWork(name(folder.uri), ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)
+                    .enqueueUniquePeriodicWork(name(uri), ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)
                     .result.get()
                 true
             } catch (exception: Exception) {
-                store.save(folder.uri, previous)
+                store.save(uri, previous)
                 throw exception
             }
         }

@@ -24,7 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,17 +41,19 @@ import com.example.telegrambackupandroid.backup.planManualBackup
 import com.example.telegrambackupandroid.backup.PreviewOptions
 import com.example.telegrambackupandroid.backup.PreviewOutcome
 import com.example.telegrambackupandroid.backup.PreviewRow
+import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupPreview
 import com.example.telegrambackupandroid.R
 import com.example.telegrambackupandroid.source.BackupFolder
 import com.example.telegrambackupandroid.telegram.findDestination
 import com.example.telegrambackupandroid.telegram.TelegramDestination
 import com.example.telegrambackupandroid.ui.components.AutomaticBackupControls
+import kotlinx.coroutines.CancellationException
 
 private sealed interface PreviewState {
     data object Ready : PreviewState
-    data object Scanning : PreviewState
+    class Scanning(val options: PreviewOptions) : PreviewState
     data object Unavailable : PreviewState
-    data class Results(val rows: List<PreviewRow>) : PreviewState
+    data class Results(val preview: AutomaticBackupPreview) : PreviewState
 }
 
 @Composable
@@ -61,31 +62,32 @@ internal fun BackupPreviewScreen(
     destinations: List<TelegramDestination>,
     backupRunning: Boolean,
     onBack: () -> Unit,
-    onScan: suspend (PreviewOptions) -> List<PreviewRow>?,
+    onScan: suspend (PreviewOptions) -> AutomaticBackupPreview?,
     onHistory: () -> Unit,
     onBackup: (List<BackupItem>) -> Unit
 ) {
     var includeSubfolders by rememberSaveable { mutableStateOf(false) }
     var exclusionsText by rememberSaveable { mutableStateOf("") }
-    var scanRequest by rememberSaveable { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf<PreviewState>(PreviewState.Ready) }
+    var state by remember(folder.uri, folder.accessible, folder.rules, folder.downloads?.revision, destinations) {
+        mutableStateOf<PreviewState>(PreviewState.Ready)
+    }
     var pendingBackup by remember { mutableStateOf<List<BackupItem>?>(null) }
     val excludedPaths = remember(exclusionsText) { parsePreviewExclusions(exclusionsText) }
-    val results = (state as? PreviewState.Results)?.rows
-    val plan = remember(results, destinations) { planManualBackup(results.orEmpty(), destinations) }
-    val reviewedOptions = if (results != null && excludedPaths != null &&
-        results.none { it.outcome == PreviewOutcome.UnreadableFolder }
-    ) PreviewOptions(includeSubfolders, excludedPaths) else null
+    val preview = (state as? PreviewState.Results)?.preview
+    val plan = remember(preview?.rows, destinations) { planManualBackup(preview?.rows.orEmpty(), destinations) }
+    val scanning = state as? PreviewState.Scanning
 
-    LaunchedEffect(scanRequest, folder.accessible, folder.rules, folder.downloads?.revision) {
-        if (scanRequest == 0 || excludedPaths == null) {
-            state = PreviewState.Ready
-        } else if (!folder.accessible) {
-            state = PreviewState.Unavailable
-        } else {
-            state = PreviewState.Scanning
-            val results = onScan(PreviewOptions(includeSubfolders, excludedPaths))
-            state = if (results == null) PreviewState.Unavailable else PreviewState.Results(results)
+    LaunchedEffect(scanning) {
+        if (scanning == null) return@LaunchedEffect
+        val result = try {
+            onScan(scanning.options)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: Exception) {
+            null
+        }
+        if (state === scanning) {
+            state = if (result == null) PreviewState.Unavailable else PreviewState.Results(result)
         }
     }
 
@@ -107,7 +109,6 @@ internal fun BackupPreviewScreen(
                         role = Role.Checkbox,
                         onValueChange = {
                             includeSubfolders = it
-                            scanRequest = 0
                             state = PreviewState.Ready
                         }
                     ),
@@ -122,7 +123,6 @@ internal fun BackupPreviewScreen(
                     value = exclusionsText,
                     onValueChange = {
                         exclusionsText = it
-                        scanRequest = 0
                         state = PreviewState.Ready
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -141,15 +141,14 @@ internal fun BackupPreviewScreen(
             }
             item {
                 Button(
-                    enabled = folder.accessible && excludedPaths != null && state != PreviewState.Scanning,
+                    enabled = folder.accessible && excludedPaths != null && scanning == null,
                     onClick = {
-                        state = PreviewState.Scanning
-                        scanRequest++
+                        if (excludedPaths != null) state = PreviewState.Scanning(PreviewOptions(includeSubfolders, excludedPaths))
                     }
                 ) { Text(stringResource(R.string.preview_scan)) }
                 TextButton(onClick = onHistory) { Text(stringResource(R.string.backup_history_title)) }
             }
-            if (results != null) {
+            if (preview != null) {
                 item {
                     Button(
                         enabled = folder.accessible && !backupRunning && plan.any(BackupItem::canUpload),
@@ -159,12 +158,21 @@ internal fun BackupPreviewScreen(
                 }
             }
             item {
-                AutomaticBackupControls(folder, destinations, reviewedOptions) { saved ->
-                    includeSubfolders = saved.includeSubfolders
-                    exclusionsText = saved.excludedPaths.joinToString("\n")
-                    state = PreviewState.Scanning
-                    scanRequest++
-                }
+                AutomaticBackupControls(
+                    folder = folder,
+                    review = preview?.review,
+                    onReviewRejected = {
+                        val current = (state as? PreviewState.Results)?.preview
+                        if (current != null && current.review === preview?.review) {
+                            state = PreviewState.Results(current.copy(review = null))
+                        }
+                    },
+                    onUseOptions = { saved ->
+                        includeSubfolders = saved.includeSubfolders
+                        exclusionsText = saved.excludedPaths.joinToString("\n")
+                        state = if (folder.accessible) PreviewState.Scanning(saved) else PreviewState.Unavailable
+                    }
+                )
             }
             when (val current = state) {
                 PreviewState.Ready -> {
@@ -176,15 +184,15 @@ internal fun BackupPreviewScreen(
                         }
                     }
                 }
-                PreviewState.Scanning -> item { Text(stringResource(R.string.preview_scanning)) }
+                is PreviewState.Scanning -> item { Text(stringResource(R.string.preview_scanning)) }
                 PreviewState.Unavailable -> item {
                     Text(stringResource(R.string.preview_unavailable), color = MaterialTheme.colorScheme.error)
                 }
                 is PreviewState.Results -> {
-                    if (current.rows.isEmpty()) {
+                    if (current.preview.rows.isEmpty()) {
                         item { Text(stringResource(R.string.preview_no_files)) }
                     }
-                    items(current.rows) { row -> PreviewFileRow(row, destinations) }
+                    items(current.preview.rows) { row -> PreviewFileRow(row, destinations) }
                 }
             }
         }

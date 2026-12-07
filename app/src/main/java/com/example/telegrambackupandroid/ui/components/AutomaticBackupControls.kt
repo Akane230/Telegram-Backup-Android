@@ -27,12 +27,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.telegrambackupandroid.backup.PreviewOptions
+import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupReview
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupScheduler
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupStatus
 import com.example.telegrambackupandroid.R
 import com.example.telegrambackupandroid.source.BackupFolder
-import com.example.telegrambackupandroid.telegram.findDestination
-import com.example.telegrambackupandroid.telegram.TelegramDestination
 import com.example.telegrambackupandroid.ui.screens.matcherLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -40,8 +39,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AutomaticBackupControls(
     folder: BackupFolder,
-    destinations: List<TelegramDestination>,
-    options: PreviewOptions?,
+    review: AutomaticBackupReview?,
+    onReviewRejected: () -> Unit,
     onUseOptions: (PreviewOptions) -> Unit
 ) {
     val context = LocalContext.current
@@ -49,23 +48,26 @@ internal fun AutomaticBackupControls(
     val scheduleFlow = remember(scheduler, folder.uri) { scheduler.observe(folder.uri) }
     val schedule by scheduleFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<PreviewOptions?>(null) }
+    var confirming by remember(folder.uri, review) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val routes = folder.rules.mapNotNull { rule ->
-        rule.findDestination(destinations)?.let { rule to it }
-    }
-
-    fun update(action: suspend () -> Boolean) {
+    fun update(onFailure: () -> Unit = {}, action: suspend () -> Boolean) {
         busy = true
         failed = false
         scope.launch {
             try {
-                if (action()) pending = null else failed = true
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (_: Exception) {
-                failed = true
+                val saved = try {
+                    action()
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    false
+                }
+                confirming = false
+                if (!saved) {
+                    failed = true
+                    onFailure()
+                }
             } finally {
                 busy = false
             }
@@ -98,8 +100,8 @@ internal fun AutomaticBackupControls(
                 Text(stringResource(R.string.automatic_backup_use_options))
             }
         }
-        if (options != null && folder.accessible && routes.isNotEmpty()) {
-            TextButton(onClick = { pending = options }, enabled = !busy) {
+        if (review != null && folder.accessible) {
+            TextButton(onClick = { confirming = true }, enabled = !busy) {
                 Text(
                     stringResource(
                         if (status == AutomaticBackupStatus.ENABLED) R.string.automatic_backup_update
@@ -108,16 +110,17 @@ internal fun AutomaticBackupControls(
                 )
             }
         }
-        if (failed && pending == null) {
+        if (failed && !confirming) {
             Text(stringResource(R.string.automatic_backup_save_error), color = MaterialTheme.colorScheme.error)
         }
     }
 
-    pending?.let { selectedOptions ->
+    if (confirming && review != null) {
+        val options = review.scope.options
         var unmetered by remember { mutableStateOf(schedule?.unmetered ?: true) }
         var charging by remember { mutableStateOf(schedule?.charging ?: false) }
         AlertDialog(
-            onDismissRequest = { if (!busy) pending = null },
+            onDismissRequest = { if (!busy) confirming = false },
             title = { Text(stringResource(R.string.automatic_backup_title)) },
             text = {
                 Column(
@@ -126,7 +129,12 @@ internal fun AutomaticBackupControls(
                 ) {
                     Text(folder.name, style = MaterialTheme.typography.titleSmall)
                     Text(stringResource(R.string.automatic_backup_timing))
-                    for ((rule, target) in routes) {
+                    Text(stringResource(if (options.includeSubfolders) R.string.preview_include_subfolders else R.string.automatic_backup_root_only))
+                    if (options.excludedPaths.isNotEmpty()) {
+                        Text(stringResource(R.string.preview_exclusions))
+                        Text(options.excludedPaths.sorted().joinToString("\n"))
+                    }
+                    for ((rule, target) in review.routes) {
                         Text(
                             stringResource(
                                 R.string.automatic_backup_route,
@@ -136,19 +144,16 @@ internal fun AutomaticBackupControls(
                     }
                     ScheduleCheckbox(R.string.automatic_unmetered, unmetered, !busy) { unmetered = it }
                     ScheduleCheckbox(R.string.automatic_charging, charging, !busy) { charging = it }
-                    if (failed) {
-                        Text(stringResource(R.string.automatic_backup_save_error), color = MaterialTheme.colorScheme.error)
-                    }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = !busy && routes.isNotEmpty() && folder.accessible && options == selectedOptions,
-                    onClick = { update { scheduler.enable(folder, destinations, selectedOptions, unmetered, charging) } }
+                    enabled = !busy && folder.accessible,
+                    onClick = { update(onReviewRejected) { scheduler.enable(review, unmetered, charging) } }
                 ) { Text(stringResource(R.string.automatic_backup_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }, enabled = !busy) {
+                TextButton(onClick = { confirming = false }, enabled = !busy) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
