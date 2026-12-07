@@ -1,0 +1,43 @@
+# Architecture
+
+The project has one Gradle module, `:app`. The application ID and base Kotlin package are `com.example.telegrambackupandroid`.
+
+## Source layout
+
+The paths below are relative to `app/src/main/java/com/example/telegrambackupandroid/`.
+
+| Path | Responsibility |
+| --- | --- |
+| `MainActivity.kt` | Android entry point and Compose navigation between screens |
+| `AutomaticBackupWorker.kt` | WorkManager entry point for scheduled runs |
+| `ui/screens/` | Home, file-type rules, preview, history, Telegram destinations, and Downloads settings |
+| `ui/components/` and `ui/theme/` | Automatic backup controls and the Compose theme |
+| `source/` | Folder selections and read grants, document-tree scanning, and Downloads access |
+| `backup/` | Rule matching, preview results, upload planning, and the shared runner |
+| `backup/history/` | SQLite run history and upload deduplication |
+| `backup/schedule/` | Per-folder settings, approved rules and destinations, and WorkManager scheduling |
+| `telegram/` | Destinations, encrypted credential storage, and the Bot API client |
+
+JVM tests live under `app/src/test/` and Android instrumentation tests under `app/src/androidTest/`. Test packages follow the code they cover. The manifest and Android resources live under `app/src/main/`.
+
+## Backup flow
+
+1. `BackupFolderReader` reads saved selections and rules. `BackupPreviewScanner` reads document metadata through Android's Storage Access Framework and delegates public Downloads reads to `DownloadsSource`.
+2. The preview applies the selected scope, path exclusions, the Downloads baseline when applicable, and file-type rules. A matching Skip rule takes precedence. The first matching Send rule supplies the destination. Rules bind to stable destination IDs.
+3. A manual run starts after confirmation. A scheduled run reloads the folder and credentials and checks the current rules and chat assignments against the saved approval before scanning. Both paths call the same upload planner and `BackupRunner`.
+4. The runner stages a temporary copy, computes its SHA-256 hash, and claims the upload in SQLite before sending the same staged bytes. History holds back confirmed and ambiguous attempts on repeat runs. A definite failure is eligible for retry.
+5. `TelegramDocumentClient` sends the file as a document over HTTPS. A successful response must contain a positive message ID and the expected chat ID. The runner records the result in history and removes the staged copy.
+
+## On-device storage
+
+| Data | Location |
+| --- | --- |
+| Source files | Original selected folders, plus public Downloads when explicitly enabled |
+| Saved folder selections and file-type rules | App-private `backup_folders` preferences |
+| Downloads enrollment and existing-file baseline | App-private `downloads_settings` preferences |
+| Schedule approvals and scan settings | App-private `automatic_backup` preferences |
+| Encrypted tokens and chat IDs | `noBackupFilesDir/telegram-destinations`, encrypted with an Android Keystore key |
+| Run and upload history | `noBackupFilesDir/manual-backup.db` |
+| Temporary upload copies | `cacheDir/manual-backup/` |
+
+Android's cloud backup and device transfer rules exclude the Downloads and schedule preferences and WorkManager's database. Existing scheduled jobs reference the fully qualified name `com.example.telegrambackupandroid.AutomaticBackupWorker`. Keep that name when reorganizing source packages so WorkManager can still instantiate jobs enqueued by earlier builds.
