@@ -2,6 +2,8 @@
 
 Use [CONTEXT.md](CONTEXT.md) for current behavior and verification, the [architecture guide](docs/architecture.md) for package and storage details, and the [README](README.md) for build commands.
 
+For every code change, review [CONTEXT.md](CONTEXT.md) and [docs/architecture.md](docs/architecture.md) before marking the work complete. Update either or both in the same change when needed to reflect current behavior, setup, verification, or architecture.
+
 ## Source layout
 
 - Keep the existing `:app` module. Under `com.example.telegrambackupandroid`, put Compose screens, controls, and theme code in `ui/`, Android folder and Downloads access in `source/`, the shared backup pipeline in `backup/`, and Telegram integration in `telegram/`. History and schedule implementation live in `backup/history/` and `backup/schedule/`.
