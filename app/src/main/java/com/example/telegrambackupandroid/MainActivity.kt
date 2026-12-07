@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import com.example.telegrambackupandroid.backup.ManualBackup
 import com.example.telegrambackupandroid.source.BackupFolders
 import com.example.telegrambackupandroid.source.BackupPreviewScanner
@@ -30,6 +33,7 @@ import com.example.telegrambackupandroid.ui.screens.BackupPreviewScreen
 import com.example.telegrambackupandroid.ui.screens.DownloadsSettingsDialog
 import com.example.telegrambackupandroid.ui.screens.FileTypeRulesScreen
 import com.example.telegrambackupandroid.ui.screens.TelegramDestinationsScreen
+import com.example.telegrambackupandroid.ui.theme.AppearancePreferences
 import com.example.telegrambackupandroid.ui.theme.TelegramBackupAndroidTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +44,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TelegramBackupAndroidTheme { BackupHome(backupFolders, telegramDestinations, manualBackup) } }
+        val systemBars = WindowCompat.getInsetsController(window, window.decorView)
+        val appearance = AppearancePreferences(applicationContext)
+        val initialMode = appearance.readMode()
+        setContent {
+            val mode by appearance.mode.collectAsState(initial = initialMode)
+            val darkTheme = mode.useDarkTheme(isSystemInDarkTheme())
+            SideEffect {
+                systemBars.isAppearanceLightStatusBars = !darkTheme
+                systemBars.isAppearanceLightNavigationBars = !darkTheme
+            }
+            TelegramBackupAndroidTheme(darkTheme = darkTheme) {
+                BackupHome(backupFolders, telegramDestinations, manualBackup)
+            }
+        }
     }
 
     override fun onResume() {

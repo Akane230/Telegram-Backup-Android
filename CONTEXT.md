@@ -27,6 +27,7 @@ The app backs up files **to** Telegram. Exporting Telegram chats, reading Telegr
 | **Manual backup** | After scanning, **Back up now** opens a separate confirmation with the destination names and chat IDs. After confirmation, the app sends eligible files as Telegram documents and shows per-file results in **Backup history**. Manual runs are tied to the app process and do not automatically resume after it is terminated. |
 | **Downloads** | **Add Downloads** is a separate opt-in for the top-level public Downloads folder. Android’s **All files access** is requested only through that setup. The regular picker continues to work if access is declined. **New files only** snapshots the files that are already present, including files in subfolders, and skips them in later runs. **Include existing files** applies the rules to existing and new files. Uploads still require manual confirmation or an explicitly approved schedule. |
 | **Automatic backup** | Run a complete preview, then use **Set up automatic backup** to review the scope, rules, and chats and explicitly save the schedule. Enable, update, and resume all require a valid review. An empty preview can qualify when Send rules are linked to saved destinations. Each folder has its own schedule and scan settings. Unmetered networks are the default, any connected network is optional, and charging can be required. **Pause automatic backup** disables scheduled work, and **Back up now** remains available for manual runs. |
+| **Appearance** | The root theme uses the local System, Light, or Dark preference. System is the default and follows Android's light and dark setting. The preference is available to a future settings control. |
 
 ## Dashboard data
 
@@ -59,6 +60,7 @@ Folder summaries include access, configured destinations, saved schedule status,
 | Telegram credentials | `TelegramDestinationStore.kt` encrypts tokens and chat IDs using AES-GCM with an Android Keystore key. The encrypted file is in `noBackupFilesDir`. Token input is masked, excluded from saved UI state, and never filled with the saved value on edit. |
 | Upload history | SQLite in `noBackupFilesDir`. History and duplicate detection are device-local. A lost upload response can leave an **Unconfirmed** result. Check the chat before trying to recover that upload, because the app cannot determine whether Telegram accepted it. |
 | Schedules | App-local approval and scan settings in `automatic_backup` preferences, excluded from Android backup and transfer. WorkManager persists scheduling state. |
+| Appearance | Device-local `appearance` preferences, excluded from Android backup and transfer. Missing or unrecognized values use System. |
 
 `INTERNET` supports Telegram uploads. `MANAGE_EXTERNAL_STORAGE` is the special Android permission used for the opt-in Downloads feature in this personal APK. The app does not use that broader capability to scan arbitrary folders. Keep tokens, signing material, machine-specific SDK paths, and generated artifacts out of Git.
 
@@ -83,6 +85,8 @@ For Android 12 wireless debugging, enable **Developer options → Wireless debug
 
 ## Verification and open items
 
+- Appearance preferences passed all 28 JVM tests and built both debug APKs on JDK 17. All 8 instrumentation tests passed on an offline Android emulator. Separate emulator checks verified System following both Android modes, Light and Dark overrides, and Dark surviving activity recreation and process restart.
+- The appearance build launched after an in-place emulator upgrade. Saved folder rules, Downloads settings, encrypted destinations, schedule settings, and history matched byte-for-byte, and Android listed one scheduled job before the upgrade and one after relaunch. Physical phone checks and scheduled upload execution were outside this verification.
 - Automatic backup approval passed all 26 JVM tests and built both debug APKs on JDK 17. All 7 instrumentation tests passed on an offline Android emulator. A separate emulator fixture verified stale review rejection, empty preview approval, update, pause, and resume.
 - An in-place emulator upgrade with synthetic saved settings launched successfully. Folder rules, Downloads settings, encrypted destinations, the saved schedule, and the history database matched byte-for-byte. Android had one scheduled job before the upgrade and one after relaunch. Scheduled upload execution and physical phone checks were outside this verification.
 - The dashboard backend passed all 23 JVM tests and built both debug APKs on JDK 17. All 7 instrumentation tests passed on an offline Android emulator. The dashboard fixtures cover saved folders, Downloads, destination links, run summaries, and exact history lookup.
