@@ -10,11 +10,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.telegrambackupandroid.ui.components.NeonAlertDialog
+import com.example.telegrambackupandroid.ui.components.NeonButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.telegrambackupandroid.ui.components.NeonTextField
+import com.example.telegrambackupandroid.ui.theme.NeonMono
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +66,7 @@ internal fun TelegramDestinationsScreen(
                 is TelegramDestinationsState.Ready -> {
                     item {
                         Text(stringResource(R.string.telegram_destinations_hint))
-                        Button(onClick = { editorId = UUID.randomUUID().toString() }) {
+                        NeonButton(onClick = { editorId = UUID.randomUUID().toString() }) {
                             Text(stringResource(R.string.telegram_destination_add))
                         }
                     }
@@ -113,7 +114,7 @@ private fun DestinationEditor(
     var saving by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    AlertDialog(
+    NeonAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(stringResource(if (initial == null) R.string.telegram_destination_add else R.string.telegram_destination_edit))
@@ -123,23 +124,25 @@ private fun DestinationEditor(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                NeonTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.file_rule_destination)) },
                     enabled = !saving,
                     singleLine = true
                 )
-                OutlinedTextField(
+                NeonTextField(
                     value = chatId,
+                    textStyle = NeonMono,
                     onValueChange = { chatId = it },
                     label = { Text(stringResource(R.string.telegram_destination_chat)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                     enabled = !saving,
                     singleLine = true
                 )
-                OutlinedTextField(
+                NeonTextField(
                     value = token,
+                    textStyle = NeonMono,
                     onValueChange = { token = it },
                     label = { Text(stringResource(R.string.telegram_destination_token)) },
                     supportingText = {

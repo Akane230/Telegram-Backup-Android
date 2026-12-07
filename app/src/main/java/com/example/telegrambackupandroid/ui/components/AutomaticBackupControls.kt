@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,16 +76,26 @@ internal fun AutomaticBackupControls(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.automatic_backup_title), style = MaterialTheme.typography.titleMedium)
         val status = schedule?.status
-        Text(
+        NeonStatusChip(
             stringResource(
                 when (status) {
                     AutomaticBackupStatus.ENABLED -> R.string.automatic_backup_enabled
                     AutomaticBackupStatus.PAUSED -> R.string.automatic_backup_paused
-                    AutomaticBackupStatus.NEEDS_REVIEW -> R.string.automatic_backup_review
-                    null -> R.string.automatic_backup_off
+                    AutomaticBackupStatus.NEEDS_REVIEW -> R.string.automatic_backup_review_status
+                    null -> R.string.automatic_backup_off_status
                 }
-            )
+            ),
+            when (status) {
+                AutomaticBackupStatus.ENABLED -> StatusTone.SUCCESS
+                AutomaticBackupStatus.NEEDS_REVIEW -> StatusTone.WARNING
+                AutomaticBackupStatus.PAUSED, null -> StatusTone.NEUTRAL
+            }
         )
+        when (status) {
+            AutomaticBackupStatus.NEEDS_REVIEW -> Text(stringResource(R.string.automatic_backup_review))
+            null -> Text(stringResource(R.string.automatic_backup_off))
+            else -> Unit
+        }
         if (status == AutomaticBackupStatus.ENABLED) {
             val current = checkNotNull(schedule)
             Text(stringResource(if (current.unmetered) R.string.automatic_unmetered else R.string.automatic_any_network))
@@ -119,7 +128,7 @@ internal fun AutomaticBackupControls(
         val options = review.scope.options
         var unmetered by remember { mutableStateOf(schedule?.unmetered ?: true) }
         var charging by remember { mutableStateOf(schedule?.charging ?: false) }
-        AlertDialog(
+        NeonAlertDialog(
             onDismissRequest = { if (!busy) confirming = false },
             title = { Text(stringResource(R.string.automatic_backup_title)) },
             text = {

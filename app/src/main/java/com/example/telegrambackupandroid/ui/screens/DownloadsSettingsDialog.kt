@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.example.telegrambackupandroid.ui.components.NeonAlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -53,7 +53,7 @@ internal fun DownloadsSettingsDialog(
         error = if (hasPermission) null else R.string.downloads_permission_declined
     }
 
-    AlertDialog(
+    NeonAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(stringResource(if (initial == null) R.string.downloads_add else R.string.downloads_settings))

@@ -11,15 +11,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.telegrambackupandroid.ui.components.NeonAlertDialog
+import com.example.telegrambackupandroid.ui.components.NeonButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import com.example.telegrambackupandroid.ui.components.NeonChoiceChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.example.telegrambackupandroid.ui.components.NeonTextField
+import com.example.telegrambackupandroid.ui.theme.NeonMono
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +69,7 @@ internal fun FileTypeRulesScreen(
                     stringResource(R.string.file_rule_precedence),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(onClick = { editorId = UUID.randomUUID().toString() }) {
+                NeonButton(onClick = { editorId = UUID.randomUUID().toString() }) {
                     Text(stringResource(R.string.file_rule_add))
                 }
             }
@@ -142,7 +143,7 @@ private fun FileTypeRuleEditor(
     val parsedExtensions = if (type == FileType.EXTENSIONS) parseExtensions(extensions) else emptyList()
     val selectedDestination = destinations.firstOrNull { it.id == destinationId }
 
-    AlertDialog(
+    NeonAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(stringResource(if (initial == null) R.string.file_rule_add else R.string.file_rule_edit))
@@ -170,8 +171,9 @@ private fun FileTypeRuleEditor(
                     }
                 }
                 if (type == FileType.EXTENSIONS) {
-                    OutlinedTextField(
+                    NeonTextField(
                         value = extensions,
+                        textStyle = NeonMono,
                         onValueChange = { extensions = it },
                         label = { Text(stringResource(R.string.file_rule_extensions)) },
                         supportingText = { Text(stringResource(R.string.file_rule_extension_example)) },
@@ -182,13 +184,13 @@ private fun FileTypeRuleEditor(
                 }
                 Text(stringResource(R.string.file_rule_action))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
+                    NeonChoiceChip(
                         selected = !send,
                         onClick = { send = false },
                         label = { Text(stringResource(R.string.file_rule_skip)) },
                         enabled = !saving
                     )
-                    FilterChip(
+                    NeonChoiceChip(
                         selected = send,
                         onClick = { send = true },
                         label = { Text(stringResource(R.string.file_rule_send)) },
