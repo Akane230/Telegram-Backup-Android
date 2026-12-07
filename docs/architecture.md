@@ -8,9 +8,10 @@ The paths below are relative to `app/src/main/java/com/example/telegrambackupand
 
 | Path | Responsibility |
 | --- | --- |
-| `MainActivity.kt` | Android entry point and Compose navigation between screens |
+| `MainActivity.kt` | Android entry point, route state, and wiring between screens and their stores |
 | `AutomaticBackupWorker.kt` | WorkManager entry point for scheduled runs |
-| `ui/screens/` | Home, file-type rules, preview, history, Telegram destinations, and Downloads settings |
+| `ui/BackupNavigation.kt` | Home, Folders, Telegram, and Settings tab chrome and insets |
+| `ui/screens/` | Home dashboard, folder list, Telegram destinations, appearance settings, file-type rules, preview, history, and Downloads settings |
 | `ui/components/` and `ui/theme/` | Shared Neon Circuit surfaces and controls, automatic backup controls, the Compose theme, and local appearance preferences |
 | `source/` | Folder selections and read grants, document-tree scanning, and Downloads access |
 | `backup/` | Rule matching, preview results, upload planning, and the shared runner |
@@ -41,11 +42,17 @@ Each collection of `BackupDashboard.load` reads the current folder selections, s
 
 `BackupDashboard.runDetails` requires the exact folder URI and run ID before reading file entries. The dashboard uses the existing stores and database schema. Name search, scroll restoration, and route navigation belong to the UI.
 
+Home reloads the snapshot when it becomes visible, when the activity resumes, when saved folders or destination data changes, and when the shared runner publishes a new history revision. The runner increments this process-local signal when a manual or scheduled run exits. Top-level destinations have separate saveable UI state. Opening a recent row passes its folder URI and run ID to History. An explicit run ID must match a run for that folder. Opening History from Preview defaults to the newest run for the selected folder.
+
 ## Appearance
+
+Settings writes System, Light, or Dark through `AppearancePreferences.setMode` using the existing stored values. The color palette display is informational.
 
 `AppearancePreferences` exposes the saved mode as a flow. `MainActivity` observes it and resolves System against the Android configuration. The resolved mode selects a fixed Neon Circuit Material 3 palette and matching system bar icons. The theme defines the Roboto type scale, tabular figures, and shared shapes. Roboto Mono is bundled for technical input under the SIL Open Font License. [Roboto Mono source and license](https://github.com/google/fonts/tree/main/ofl/robotomono)
 
-Shared Material 3 controls use a cyan primary action with navy text, a visible selected outline, and flat icon-and-text status chips. Dialogs use Android's window blur when enabled and reserve drawing insets for the system bars and keyboard. In-window glass cards use soft ambient gradients for their backdrop. Both use the same content and outlines with an opaque fill when cross-window blur is disabled or unavailable, including on Android 11.
+Shared Material 3 controls use a cyan primary action with navy text, a visible selected outline, and flat icon-and-text status chips. Home and Settings draw the Stitch cyan, violet, and magenta lighting below the app bars and cards. Translucent surfaces composite over that soft artwork with a rounded border and zero platform elevation to keep the elevation mask out of the glass. Raised icon tiles have opposing highlight and shade, while recent-run rows use an opaque surface and dividers.
+
+The in-window artwork and glass work on hardware-accelerated views independently of Android’s cross-window blur setting. The shared solid overlay remains available when neither effect can render. Dialogs separately use Android's window blur when enabled, fall back to an opaque fill, and reserve drawing insets for the system bars and keyboard.
 
 ## On-device storage
 

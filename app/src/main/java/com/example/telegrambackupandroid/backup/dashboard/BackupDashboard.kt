@@ -25,7 +25,8 @@ internal sealed interface BackupDashboardState {
     data class Ready(
         val totals: DashboardTotals,
         val folders: List<DashboardFolder>,
-        val recentRuns: List<DashboardRun>
+        val recentRuns: List<DashboardRun>,
+        val destinationNames: List<String> = emptyList()
     ) : BackupDashboardState
 }
 
@@ -103,7 +104,8 @@ internal class BackupDashboard(
                 },
                 recentRuns = history.recentRunSummaries(savedFolders.keys, recentLimit).map { summary ->
                     DashboardRun(savedFolders.getValue(summary.folderUri).name, summary)
-                }
+                },
+                destinationNames = destinations.map { it.name }
             )
         }
     }

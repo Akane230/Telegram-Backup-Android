@@ -41,6 +41,7 @@ internal class ManualBackup(application: Application) : AndroidViewModel(applica
     private val mutableFailedFolder = MutableStateFlow<Uri?>(null)
 
     val progress = BackupRunner.progress
+    val historyRevision = BackupRunner.historyRevision
     val failedFolder = mutableFailedFolder.asStateFlow()
 
     fun start(folder: BackupFolder, items: List<BackupItem>): Boolean {
@@ -121,6 +122,7 @@ internal class BackupRunner(context: Context) : Closeable {
             networkFailure && mayContinue()
         } finally {
             mutableProgress.value = null
+            mutableHistoryRevision.value += 1
         }
     }
 
@@ -259,5 +261,7 @@ internal class BackupRunner(context: Context) : Closeable {
         private val RUN_LOCK = Mutex()
         private val mutableProgress = MutableStateFlow<BackupProgress?>(null)
         val progress = mutableProgress.asStateFlow()
+        private val mutableHistoryRevision = MutableStateFlow(0L)
+        val historyRevision = mutableHistoryRevision.asStateFlow()
     }
 }
