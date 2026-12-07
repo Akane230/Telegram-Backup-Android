@@ -25,9 +25,15 @@ JVM tests live under `app/src/test/` and Android instrumentation tests under `ap
 
 1. `BackupFolderReader` reads saved selections and rules. `BackupPreviewScanner` reads document metadata through Android's Storage Access Framework and delegates public Downloads reads to `DownloadsSource`.
 2. The preview applies the selected scope, path exclusions, the Downloads baseline when applicable, and file-type rules. A matching Skip rule takes precedence. The first matching Send rule supplies the destination. Rules bind to stable destination IDs.
-3. A manual run starts after confirmation. A scheduled run reloads the folder and credentials and checks the current rules and chat assignments against the saved approval before scanning. Both paths call the same upload planner and `BackupRunner`.
+3. A manual run starts after confirmation. A scheduled run reloads the folder and credentials and checks the current configuration against the saved approval before scanning. Both paths call the same upload planner and `BackupRunner`.
 4. The runner stages a temporary copy, computes its SHA-256 hash, and claims the upload in SQLite before sending the same staged bytes. History holds back confirmed and ambiguous attempts on repeat runs. A definite failure is eligible for retry.
 5. `TelegramDocumentClient` sends the file as a document over HTTPS. A successful response must contain a positive message ID and the expected chat ID. The runner records the result in history and removes the staged copy.
+
+## Automatic backup approval
+
+`BackupPreviewScanner.scanForReview` yields a schedule review after a complete scan of the selected scope. The review requires at least one Send rule and valid saved destinations for all Send rules. The schedule dialog presents the bound scope and routes and submits that review on explicit confirmation. The scheduler rereads the folder and destination credentials for enable, update, and resume. A rejected review cannot be reused.
+
+The existing `approval` field stores a fingerprint of the folder URI, ordered rules and destination links, chat and bot identities, Downloads revision, subfolder setting, and exclusions. The worker checks the same fingerprint before scanning. Legacy approvals fail this check and move to Needs Review when the worker picks them up.
 
 ## Dashboard queries
 

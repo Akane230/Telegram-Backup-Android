@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import com.example.telegrambackupandroid.backup.ManualBackup
 import com.example.telegrambackupandroid.source.BackupFolders
 import com.example.telegrambackupandroid.source.BackupPreviewScanner
+import com.example.telegrambackupandroid.telegram.TelegramDestinationStore
 import com.example.telegrambackupandroid.telegram.TelegramDestinations
 import com.example.telegrambackupandroid.telegram.TelegramDestinationsState
 import com.example.telegrambackupandroid.ui.screens.BackupHistoryScreen
@@ -88,6 +89,7 @@ private fun BackupHome(
     } else if (preview != null) {
         val context = LocalContext.current
         val scanner = remember(context) { BackupPreviewScanner(context.contentResolver) }
+        val destinationStore = remember(context) { TelegramDestinationStore(context) }
         val closePreview = {
             previewStateHolder.removeState(preview.uri.toString())
             previewFolder = null
@@ -99,7 +101,7 @@ private fun BackupHome(
                 destinations = destinations,
                 backupRunning = progress != null,
                 onBack = closePreview,
-                onScan = { scanner.scan(preview, it) },
+                onScan = { scanner.scanForReview(preview, it, destinationStore) },
                 onHistory = { historyFolder = preview.uri.toString() },
                 onBackup = { items ->
                     if (manualBackup.start(preview, items)) {

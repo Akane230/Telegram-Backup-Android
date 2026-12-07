@@ -115,12 +115,13 @@
     <string name="automatic_backup_enabled">Scheduled backup is on for this folder.</string>
     <string name="automatic_backup_paused">Scheduled backup is paused.</string>
     <string name="automatic_backup_review">Backup settings changed. Scan and review this folder to enable its schedule again.</string>
-    <string name="automatic_backup_off">Scan this folder to review it before setting up a schedule.</string>
+    <string name="automatic_backup_off">Complete a scan and link each Send rule to a saved destination before setting up a schedule.</string>
     <string name="automatic_backup_pause">Pause automatic backup</string>
     <string name="automatic_backup_use_options">Preview saved scan settings</string>
     <string name="automatic_backup_set_up">Set up automatic backup</string>
     <string name="automatic_backup_update">Update automatic backup</string>
     <string name="automatic_backup_timing">Regular checks are at least 15 minutes apart. Android can run them later.</string>
+    <string name="automatic_backup_root_only">Only this folder</string>
     <string name="automatic_backup_route">%1$s → %2$s (chat %3$s)</string>
     <string name="automatic_unmetered">Unmetered networks only</string>
     <string name="automatic_any_network">Any connected network</string>

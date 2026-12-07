@@ -7,7 +7,7 @@ import androidx.work.WorkerParameters
 import androidx.work.WorkManager
 import com.example.telegrambackupandroid.backup.BackupRunner
 import com.example.telegrambackupandroid.backup.planManualBackup
-import com.example.telegrambackupandroid.backup.schedule.automaticBackupApproval
+import com.example.telegrambackupandroid.backup.schedule.automaticBackupScope
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupScheduler
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupStatus
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupStore
@@ -45,7 +45,7 @@ internal class AutomaticBackupWorker(context: Context, parameters: WorkerParamet
 
         val destinations = TelegramDestinationStore(applicationContext)
         val (credentials, version) = destinations.readVersioned()
-        if (automaticBackupApproval(folder.rules, folder.downloads?.revision, credentials) != schedule.approval) {
+        if (folder.automaticBackupScope(schedule.options).fingerprint(credentials) != schedule.approval) {
             return needsReview(store, uri, revision)
         }
         val preview = BackupPreviewScanner(applicationContext.contentResolver).scan(folder, schedule.options)
@@ -54,7 +54,7 @@ internal class AutomaticBackupWorker(context: Context, parameters: WorkerParamet
         val failed = BackupRunner(applicationContext).use { runner ->
             runner.run(folder, plan, credentials, automatic = true) {
                 val current = store.read(uri)
-                current?.revision == revision && current.status == AutomaticBackupStatus.ENABLED &&
+                current == schedule &&
                     destinations.isCurrent(version) && folders.readRules(uri) == folder.rules
             }
         }
