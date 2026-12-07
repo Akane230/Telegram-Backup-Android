@@ -1,5 +1,10 @@
 <resources>
     <string name="app_name">Telegram Backup Android</string>
+    <string name="backup_home_title">Telegram Backup</string>
+    <string name="backup_home_hint">Choose what to back up from this phone.</string>
+    <string name="folders_title">Folders</string>
+    <string name="add_folder">Add folder</string>
+    <string name="folders_empty">No folders added. Pick a folder to get started.</string>
     <string name="loading_folders">Loading folders…</string>
     <string name="selected_folder">Selected folder</string>
     <string name="remove_folder">Remove folder</string>
@@ -112,8 +117,10 @@
     <string name="downloads_save_error">Couldn’t save Downloads settings. Try again.</string>
     <string name="downloads_skipped_existing">Skipped because this file was already in Downloads at setup</string>
     <string name="automatic_backup_title">Automatic backup</string>
-    <string name="automatic_backup_enabled">Scheduled backup is on for this folder.</string>
-    <string name="automatic_backup_paused">Scheduled backup is paused.</string>
+    <string name="automatic_backup_enabled">Enabled</string>
+    <string name="automatic_backup_paused">Paused</string>
+    <string name="automatic_backup_review_status">Needs review</string>
+    <string name="automatic_backup_off_status">Off</string>
     <string name="automatic_backup_review">Backup settings changed. Scan and review this folder to enable its schedule again.</string>
     <string name="automatic_backup_off">Complete a scan and link each Send rule to a saved destination before setting up a schedule.</string>
     <string name="automatic_backup_pause">Pause automatic backup</string>

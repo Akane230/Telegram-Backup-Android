@@ -12,12 +12,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.telegrambackupandroid.ui.components.NeonAlertDialog
+import com.example.telegrambackupandroid.ui.components.NeonButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.telegrambackupandroid.ui.components.NeonTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,7 +119,7 @@ internal fun BackupPreviewScreen(
                 }
             }
             item {
-                OutlinedTextField(
+                NeonTextField(
                     value = exclusionsText,
                     onValueChange = {
                         exclusionsText = it
@@ -140,7 +140,7 @@ internal fun BackupPreviewScreen(
                 )
             }
             item {
-                Button(
+                NeonButton(
                     enabled = folder.accessible && excludedPaths != null && scanning == null,
                     onClick = {
                         if (excludedPaths != null) state = PreviewState.Scanning(PreviewOptions(includeSubfolders, excludedPaths))
@@ -150,7 +150,7 @@ internal fun BackupPreviewScreen(
             }
             if (preview != null) {
                 item {
-                    Button(
+                    NeonButton(
                         enabled = folder.accessible && !backupRunning && plan.any(BackupItem::canUpload),
                         onClick = { pendingBackup = plan }
                     ) { Text(stringResource(R.string.back_up_now)) }
@@ -219,7 +219,7 @@ private fun BackupConfirmation(
 ) {
     val eligible = items.filter(BackupItem::canUpload)
     val targets = eligible.mapNotNull { it.target }.distinctBy { it.id }
-    AlertDialog(
+    NeonAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.back_up_now)) },
         text = {

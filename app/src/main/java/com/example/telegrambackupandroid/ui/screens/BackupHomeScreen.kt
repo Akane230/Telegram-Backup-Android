@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -22,6 +21,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.telegrambackupandroid.R
 import com.example.telegrambackupandroid.source.BackupFolder
+import com.example.telegrambackupandroid.ui.components.NeonButton
+import com.example.telegrambackupandroid.ui.components.NeonGlassSurface
 import com.example.telegrambackupandroid.ui.theme.TelegramBackupAndroidTheme
 
 @Composable
@@ -42,13 +43,13 @@ internal fun BackupHomeScreen(
         ) {
             item {
                 Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Telegram Backup", style = MaterialTheme.typography.headlineLarge)
-                    Text("Choose what to back up from this phone.",
+                    Text(stringResource(R.string.backup_home_title), style = MaterialTheme.typography.headlineLarge)
+                    Text(stringResource(R.string.backup_home_hint),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth()) {
+                NeonGlassSurface(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(stringResource(R.string.manual_backup_title), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.manual_backup_hint),
@@ -62,9 +63,9 @@ internal fun BackupHomeScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Folders", style = MaterialTheme.typography.titleLarge,
+                    Text(stringResource(R.string.folders_title), style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f).padding(end = 8.dp))
-                    Button(onClick = onAddFolder) { Text("Add folder") }
+                    NeonButton(onClick = onAddFolder) { Text(stringResource(R.string.add_folder)) }
                 }
             }
             if (error != null) {
@@ -74,7 +75,7 @@ internal fun BackupHomeScreen(
                 item { Text(stringResource(R.string.loading_folders)) }
             } else if (folders.isEmpty()) {
                 item {
-                    Text("No folders added. Pick a folder to get started.",
+                    Text(stringResource(R.string.folders_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

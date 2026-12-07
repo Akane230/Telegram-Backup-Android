@@ -11,7 +11,7 @@ The paths below are relative to `app/src/main/java/com/example/telegrambackupand
 | `MainActivity.kt` | Android entry point and Compose navigation between screens |
 | `AutomaticBackupWorker.kt` | WorkManager entry point for scheduled runs |
 | `ui/screens/` | Home, file-type rules, preview, history, Telegram destinations, and Downloads settings |
-| `ui/components/` and `ui/theme/` | Automatic backup controls, the Compose theme, and local appearance preferences |
+| `ui/components/` and `ui/theme/` | Shared Neon Circuit surfaces and controls, automatic backup controls, the Compose theme, and local appearance preferences |
 | `source/` | Folder selections and read grants, document-tree scanning, and Downloads access |
 | `backup/` | Rule matching, preview results, upload planning, and the shared runner |
 | `backup/dashboard/` | Read-only dashboard totals, saved-folder summaries, and run details |
@@ -43,7 +43,9 @@ Each collection of `BackupDashboard.load` reads the current folder selections, s
 
 ## Appearance
 
-`AppearancePreferences` exposes the saved mode as a flow. `MainActivity` observes it and resolves System against the Android configuration. The resolved light or dark mode drives the root Compose theme and system bar icons. The theme owns the color schemes, and palette previews can supply their own light or dark mode.
+`AppearancePreferences` exposes the saved mode as a flow. `MainActivity` observes it and resolves System against the Android configuration. The resolved mode selects a fixed Neon Circuit Material 3 palette and matching system bar icons. The theme defines the Roboto type scale, tabular figures, and shared shapes. Roboto Mono is bundled for technical input under the SIL Open Font License. [Roboto Mono source and license](https://github.com/google/fonts/tree/main/ofl/robotomono)
+
+Shared Material 3 controls use a cyan primary action with navy text, a visible selected outline, and flat icon-and-text status chips. Dialogs use Android's window blur when enabled and reserve drawing insets for the system bars and keyboard. In-window glass cards use soft ambient gradients for their backdrop. Both use the same content and outlines with an opaque fill when cross-window blur is disabled or unavailable, including on Android 11.
 
 ## On-device storage
 
