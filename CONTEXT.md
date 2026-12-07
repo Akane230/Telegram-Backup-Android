@@ -1,6 +1,6 @@
 # Telegram Backup Android — project context
 
-Snapshot of `refactor/project-structure` on December 7, 2026. The app supports folder selection, file-type rules, local preview, Telegram destination setup, manual uploads, opt-in Downloads access, and scheduled backups. See the [README](README.md) for build and install commands, [architecture guide](docs/architecture.md) for the source layout, and [AGENTS.md](AGENTS.md) for repository instructions.
+The app supports folder selection, file-type rules, local preview, Telegram destination setup, manual uploads, opt-in Downloads access, and scheduled backups. See the [README](README.md) for build and install commands, [architecture guide](docs/architecture.md) for the source layout, and [AGENTS.md](AGENTS.md) for repository instructions.
 
 ## Product scope
 
@@ -27,6 +27,12 @@ The app backs up files **to** Telegram. Exporting Telegram chats, reading Telegr
 | **Manual backup** | After scanning, **Back up now** opens a separate confirmation with the destination names and chat IDs. After confirmation, the app sends eligible files as Telegram documents and shows per-file results in **Backup history**. Manual runs are tied to the app process and do not automatically resume after it is terminated. |
 | **Downloads** | **Add Downloads** is a separate opt-in for the top-level public Downloads folder. Android’s **All files access** is requested only through that setup. The regular picker continues to work if access is declined. **New files only** snapshots the files that are already present, including files in subfolders, and skips them in later runs. **Include existing files** applies the rules to existing and new files. Uploads still require manual confirmation or an explicitly approved schedule. |
 | **Automatic backup** | Start with a successful preview, then use **Set up automatic backup** to review the rules and chats before saving. Each folder has its own schedule and saved subfolder and exclusion settings. Unmetered networks are the default, any connected network is optional, and charging can be required. **Pause automatic backup** disables scheduled work, and **Back up now** remains available for manual runs. |
+
+## Dashboard data
+
+The dashboard backend supplies Home totals and saved-folder summaries for the future Neon Circuit screens. The saved-folder count includes enrolled Downloads and unavailable folders. Confirmed sends and definite failures are device-wide counts from recorded manual and automatic history, including history retained after folder removal. Saved destination configurations are counted locally without a connectivity check.
+
+Folder summaries include access, configured destinations, saved schedule status, and the latest recorded run. Setup states distinguish folders with no Send rules from folders with unresolved destination links. Rules resolve by saved destination ID before any scan. Recent runs cover the current saved folders. History can look up a specific run by folder URI and run ID. Scheduled runs omit some routine skips, so historical skip counts cover recorded entries only.
 
 ## How backups run
 
@@ -77,6 +83,7 @@ For Android 12 wireless debugging, enable **Developer options → Wireless debug
 
 ## Verification and open items
 
+- The dashboard backend passed all 23 JVM tests and built both debug APKs on JDK 17. All 7 instrumentation tests passed on an offline Android emulator. The dashboard fixtures cover saved folders, Downloads, destination links, run summaries, and exact history lookup.
 - The folder refactor passed all 22 JVM tests and built both debug APKs. All 3 Android instrumentation tests passed on the connected phone.
 - The refactored APK installed over the existing app and launched. Folder selections and rules, schedule approvals, encrypted destinations, and the history database were preserved byte-for-byte. One WorkManager job was registered before the upgrade and one after relaunch, with a different Android job ID. An actual scheduled upload remains unverified for this build.
 - The project owner reported successful Android 12 phone testing across the feature branches, including automatic backup. The conversation does not establish which individual scheduler scenarios were covered.

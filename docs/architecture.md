@@ -14,7 +14,8 @@ The paths below are relative to `app/src/main/java/com/example/telegrambackupand
 | `ui/components/` and `ui/theme/` | Automatic backup controls and the Compose theme |
 | `source/` | Folder selections and read grants, document-tree scanning, and Downloads access |
 | `backup/` | Rule matching, preview results, upload planning, and the shared runner |
-| `backup/history/` | SQLite run history and upload deduplication |
+| `backup/dashboard/` | Read-only dashboard totals, saved-folder summaries, and run details |
+| `backup/history/` | SQLite run history, summary queries, and upload deduplication |
 | `backup/schedule/` | Per-folder settings, approved rules and destinations, and WorkManager scheduling |
 | `telegram/` | Destinations, encrypted credential storage, and the Bot API client |
 
@@ -27,6 +28,12 @@ JVM tests live under `app/src/test/` and Android instrumentation tests under `ap
 3. A manual run starts after confirmation. A scheduled run reloads the folder and credentials and checks the current rules and chat assignments against the saved approval before scanning. Both paths call the same upload planner and `BackupRunner`.
 4. The runner stages a temporary copy, computes its SHA-256 hash, and claims the upload in SQLite before sending the same staged bytes. History holds back confirmed and ambiguous attempts on repeat runs. A definite failure is eligible for retry.
 5. `TelegramDocumentClient` sends the file as a document over HTTPS. A successful response must contain a positive message ID and the expected chat ID. The runner records the result in history and removes the staged copy.
+
+## Dashboard queries
+
+Each collection of `BackupDashboard.load` reads the current folder selections, saved destinations, schedules, and SQLite history on the I/O dispatcher. It emits loading followed by a ready snapshot or an unavailable state. Ready data includes per-folder setup states based on the saved Send rules and their destination links. The schedule status comes from stored settings, and the recent list is filtered to the saved folder URIs before applying its limit.
+
+`BackupDashboard.runDetails` requires the exact folder URI and run ID before reading file entries. The dashboard uses the existing stores and database schema. Name search, scroll restoration, and route navigation belong to the UI.
 
 ## On-device storage
 

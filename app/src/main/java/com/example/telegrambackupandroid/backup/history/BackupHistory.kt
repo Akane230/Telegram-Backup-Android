@@ -179,6 +179,9 @@ internal class BackupHistory(
     fun runSummariesFor(folderUri: String): List<HistoryRunSummary> =
         summarizeRuns("WHERE folder = ?", arrayOf(folderUri))
 
+    fun latestRunSummary(folderUri: String): HistoryRunSummary? =
+        summarizeRuns("WHERE folder = ? ORDER BY id DESC LIMIT 1", arrayOf(folderUri)).singleOrNull()
+
     fun runSummary(folderUri: String, runId: Long?): HistoryRunSummary? {
         if (runId == null) return null
         return summarizeRuns("WHERE folder = ? AND id = ?", arrayOf(folderUri, runId.toString())).singleOrNull()

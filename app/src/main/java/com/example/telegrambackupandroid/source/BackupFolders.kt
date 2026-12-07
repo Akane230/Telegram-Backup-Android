@@ -171,14 +171,14 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
     }
 
     private fun importExistingGrants() {
-        if (selections.getBoolean(INITIALIZED, false)) return
+        if (selections.getBoolean(BACKUP_FOLDERS_INITIALIZED, false)) return
 
         // Earlier versions used the system's persisted grants as the folder list.
         val editor = selections.edit()
         reader.readGrants().forEach { uri ->
             editor.putString(uri.toString(), reader.readFolderName(uri) ?: reader.fallbackName(uri))
         }
-        editor.putBoolean(INITIALIZED, true).commit()
+        editor.putBoolean(BACKUP_FOLDERS_INITIALIZED, true).commit()
     }
 
     private fun releaseReadGrant(uri: Uri) {
@@ -190,12 +190,9 @@ internal class BackupFolders(application: Application) : AndroidViewModel(applic
             // The grant can disappear between checking and releasing it.
         }
     }
-
-    private companion object {
-        const val INITIALIZED = "initialized"
-    }
 }
 
+private const val BACKUP_FOLDERS_INITIALIZED = "initialized"
 private fun backupRulesKey(uri: Uri) = "rules/$uri"
 
 internal class BackupFolderReader(private val context: Context) {
@@ -205,13 +202,19 @@ internal class BackupFolderReader(private val context: Context) {
     private val downloadsSettings = DownloadsSettingsStore(context)
 
     fun readFolders(): List<BackupFolder> {
+        val saved = selections.all
         val grants = readGrants()
-        val selectedFolders = selections.all.mapNotNull { (key, savedName) ->
-            if (savedName !is String || !key.startsWith("content://")) return@mapNotNull null
-
-            readSelectedFolder(Uri.parse(key), savedName, grants)
+        val selectedFolders = saved.mapNotNull { (key, savedName) ->
+            if (savedName is String && key.startsWith("content://")) Uri.parse(key) to savedName else null
+        }.toMap()
+        val folders = selectedFolders.map { (uri, name) -> readSelectedFolder(uri, name, grants) }
+        // Older installs used the grants as their folder list before the first preferences import.
+        val legacyFolders = if (saved[BACKUP_FOLDERS_INITIALIZED] != true) {
+            (grants - selectedFolders.keys).map { uri -> readSelectedFolder(uri, fallbackName(uri), grants) }
+        } else {
+            emptyList()
         }
-        return (selectedFolders + listOfNotNull(readDownloads())).sortedBy { it.name.lowercase() }
+        return (folders + legacyFolders + listOfNotNull(readDownloads())).sortedBy { it.name.lowercase() }
     }
 
     fun readFolder(uri: Uri): BackupFolder? {
