@@ -1,24 +1,35 @@
 package com.example.telegrambackupandroid.ui.components
 
+import android.graphics.Paint
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
@@ -28,27 +39,76 @@ import com.example.telegrambackupandroid.ui.theme.LocalNeonColors
 import com.example.telegrambackupandroid.ui.theme.Magenta
 import com.example.telegrambackupandroid.ui.theme.Violet
 
+private val LocalAmbientBackdrop = staticCompositionLocalOf { false }
+
 @Composable
-internal fun NeonGlassSurface(
+internal fun NeonAmbientBackdrop(
+    enabled: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val glassEnabled = LocalGlassEnabled.current
+    // The soft in-window artwork is independent of Android's cross-window blur setting.
+    val ambient = enabled && LocalView.current.isHardwareAccelerated
+    val background = MaterialTheme.colorScheme.background
+    val dark = MaterialTheme.colorScheme.primary == Cyan
+    Box(modifier.drawWithCache {
+        val width = size.width.coerceIn(320.dp.toPx(), 440.dp.toPx())
+        val left = (size.width - width) / 2
+        fun light(color: Color, opacity: Float, x: Float, y: Float, radius: Float) = Brush.radialGradient(
+            0f to color.copy(alpha = opacity),
+            .45f to color.copy(alpha = opacity * .72f),
+            1f to color.copy(alpha = 0f),
+            center = Offset(left + width * x, width * y),
+            radius = width * radius
+        )
+        val cyan = light(Cyan, if (dark) .27f else .40f, .04f, .47f, .72f)
+        val violet = light(Violet, if (dark) .36f else .30f, .94f, .80f, .74f)
+        val magenta = light(Magenta, if (dark) .25f else .18f, .38f, 1.08f, .59f)
+        onDrawBehind {
+            drawRect(background)
+            if (ambient) {
+                drawRect(cyan)
+                drawRect(violet)
+                drawRect(magenta)
+            }
+        }
+    }) {
+        CompositionLocalProvider(LocalAmbientBackdrop provides ambient, content = content)
+    }
+}
+
+@Composable
+internal fun NeonGlassSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.large,
+    chrome: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val ambient = LocalAmbientBackdrop.current
+    val glassEnabled = ambient || LocalGlassEnabled.current
     val neon = LocalNeonColors.current
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.large
     Surface(
         modifier = modifier,
         shape = shape,
-        color = if (glassEnabled) colors.background else neon.solidOverlay,
+        color = when {
+            ambient -> neon.glass
+            glassEnabled -> colors.background
+            else -> neon.solidOverlay
+        },
         contentColor = colors.onSurface,
-        shadowElevation = 8.dp
+        // Android's elevation shadow can show its inset mask through a translucent face.
+        shadowElevation = when {
+            ambient -> 0.dp
+            chrome -> 2.dp
+            else -> 8.dp
+        }
     ) {
         Box(
             Modifier
                 .border(1.dp, neon.glassBorder, shape)
                 .drawBehind {
-                    if (glassEnabled) {
+                    if (glassEnabled && !ambient) {
                         // Soft ambient light is baked into the card so scrolling text stays sharp.
                         val radius = size.width * .56f
                         val lights = listOf(
@@ -59,7 +119,7 @@ internal fun NeonGlassSurface(
                         for ((color, center) in lights) {
                             drawRect(
                                 Brush.radialGradient(
-                                    listOf(color.copy(alpha = .20f), Color.Transparent),
+                                    listOf(color.copy(alpha = if (chrome) .09f else .20f), Color.Transparent),
                                     center = center,
                                     radius = radius.coerceAtLeast(1f)
                                 )
@@ -72,6 +132,32 @@ internal fun NeonGlassSurface(
             content()
         }
     }
+}
+
+@Composable
+internal fun NeonRaisedIcon(size: Dp, content: @Composable () -> Unit) {
+    val face = MaterialTheme.colorScheme.surface
+    val neon = LocalNeonColors.current
+    Box(
+        Modifier.size(size).drawWithCache {
+            val offset = 5.dp.toPx()
+            val blur = 10.dp.toPx()
+            val radius = 16.dp.toPx()
+            fun shadow(color: Color, shift: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = face.toArgb()
+                setShadowLayer(blur, shift, shift, color.toArgb())
+            }
+            val highlight = shadow(neon.controlHighlight, -offset)
+            val shade = shadow(neon.controlShade, offset)
+            onDrawBehind {
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawRoundRect(0f, 0f, this.size.width, this.size.height, radius, radius, highlight)
+                    canvas.nativeCanvas.drawRoundRect(0f, 0f, this.size.width, this.size.height, radius, radius, shade)
+                }
+            }
+        },
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 @Composable

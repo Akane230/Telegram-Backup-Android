@@ -2,6 +2,7 @@ package com.example.telegrambackupandroid.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,7 +41,6 @@ import java.util.UUID
 @Composable
 internal fun TelegramDestinationsScreen(
     state: TelegramDestinationsState,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
     onSave: (TelegramDestinationDraft, (Int?) -> Unit) -> Unit
 ) {
@@ -48,12 +48,9 @@ internal fun TelegramDestinationsScreen(
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_folders)) }
-                Text(stringResource(R.string.telegram_destinations), style = MaterialTheme.typography.headlineMedium)
-            }
             when (state) {
                 TelegramDestinationsState.Loading -> item { Text(stringResource(R.string.telegram_destinations_loading)) }
                 TelegramDestinationsState.Unavailable -> item {

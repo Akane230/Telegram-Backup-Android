@@ -1,5 +1,6 @@
 package com.example.telegrambackupandroid.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,30 +29,38 @@ import com.example.telegrambackupandroid.backup.history.HistoryEntry
 import com.example.telegrambackupandroid.backup.history.HistoryRun
 import com.example.telegrambackupandroid.backup.ManualBackup
 import com.example.telegrambackupandroid.R
-import com.example.telegrambackupandroid.source.BackupFolder
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun BackupHistoryScreen(folder: BackupFolder, backup: ManualBackup, onBack: () -> Unit) {
+internal fun BackupHistoryScreen(
+    folderUri: Uri,
+    folderName: String,
+    backup: ManualBackup,
+    initialRunId: Long?,
+    onBack: () -> Unit
+) {
     val progress by backup.progress.collectAsState()
     val failedFolder by backup.failedFolder.collectAsState()
-    val current = progress?.takeIf { it.folder == folder.uri }
+    val historyRevision by backup.historyRevision.collectAsState()
+    val folderProgress = progress?.takeIf { it.folder == folderUri }
+    val current = folderProgress?.takeIf { initialRunId == null }
     var runs by remember { mutableStateOf<List<HistoryRun>>(emptyList()) }
     var entries by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
-    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var historyError by remember { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf(initialRunId) }
+    var loading by remember(selected) { mutableStateOf(true) }
+    var historyError by remember(selected) { mutableStateOf(false) }
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    val displayed = runs.firstOrNull { it.id == selected } ?: runs.firstOrNull()
+    val requestedRun = selected
+    val displayed = runs.selectHistoryRun(requestedRun)
 
-    LaunchedEffect(folder.uri, current != null, selected) {
+    LaunchedEffect(folderUri, current != null, requestedRun, historyRevision) {
         loading = true
         historyError = false
         try {
-            val updatedRuns = backup.runsFor(folder.uri)
-            val active = updatedRuns.firstOrNull { it.id == selected } ?: updatedRuns.firstOrNull()
+            val updatedRuns = backup.runsFor(folderUri)
+            val active = updatedRuns.selectHistoryRun(requestedRun)
             entries = active?.let { backup.entriesFor(it.id) }.orEmpty()
             runs = updatedRuns
         } catch (exception: CancellationException) {
@@ -69,14 +78,16 @@ internal fun BackupHistoryScreen(folder: BackupFolder, backup: ManualBackup, onB
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_preview)) }
+                TextButton(onClick = onBack) {
+                    Text(stringResource(if (initialRunId == null) R.string.back_to_preview else R.string.back_to_home))
+                }
                 Text(stringResource(R.string.backup_history_title), style = MaterialTheme.typography.headlineMedium)
-                Text(folder.name, style = MaterialTheme.typography.titleMedium)
+                Text(folderName, style = MaterialTheme.typography.titleMedium)
             }
             if (current != null) {
                 item { Text(stringResource(R.string.backup_progress_files, current.completed, current.total)) }
             }
-            if (failedFolder == folder.uri) {
+            if (initialRunId == null && failedFolder == folderUri) {
                 item { Text(stringResource(R.string.backup_stopped), color = MaterialTheme.colorScheme.error) }
             }
             when {
@@ -84,13 +95,18 @@ internal fun BackupHistoryScreen(folder: BackupFolder, backup: ManualBackup, onB
                     Text(stringResource(R.string.backup_history_error), color = MaterialTheme.colorScheme.error)
                 }
                 loading -> item { Text(stringResource(R.string.backup_history_loading)) }
-                displayed == null -> item { Text(stringResource(R.string.backup_history_empty)) }
+                displayed == null -> item {
+                    Text(stringResource(if (selected == null) R.string.backup_history_empty else R.string.backup_history_run_unavailable))
+                }
                 else -> {
                     item {
                         Text(dateFormat.format(Date(displayed.startedAt)), style = MaterialTheme.typography.titleMedium)
                         if (displayed.automatic) Text(stringResource(R.string.automatic_backup_title))
                         if (!displayed.complete && current == null) {
-                            Text(stringResource(R.string.backup_history_interrupted))
+                            Text(stringResource(
+                                if (folderProgress == null) R.string.backup_history_interrupted
+                                else R.string.home_run_incomplete
+                            ))
                         }
                         if (displayed.automatic && displayed.complete && entries.isEmpty()) {
                             Text(stringResource(R.string.automatic_backup_no_uploads))
@@ -111,6 +127,9 @@ internal fun BackupHistoryScreen(folder: BackupFolder, backup: ManualBackup, onB
         }
     }
 }
+
+internal fun List<HistoryRun>.selectHistoryRun(runId: Long?): HistoryRun? =
+    if (runId == null) firstOrNull() else firstOrNull { it.id == runId }
 
 @Composable
 private fun HistoryResultRow(entry: HistoryEntry) {

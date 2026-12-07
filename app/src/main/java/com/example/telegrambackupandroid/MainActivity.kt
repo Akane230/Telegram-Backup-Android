@@ -1,5 +1,6 @@
 package com.example.telegrambackupandroid
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,6 +13,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,11 +25,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import com.example.telegrambackupandroid.backup.ManualBackup
+import com.example.telegrambackupandroid.backup.dashboard.BackupDashboard
+import com.example.telegrambackupandroid.backup.dashboard.BackupDashboardState
 import com.example.telegrambackupandroid.source.BackupFolders
 import com.example.telegrambackupandroid.source.BackupPreviewScanner
 import com.example.telegrambackupandroid.telegram.TelegramDestinationStore
 import com.example.telegrambackupandroid.telegram.TelegramDestinations
 import com.example.telegrambackupandroid.telegram.TelegramDestinationsState
+import com.example.telegrambackupandroid.ui.BackupNavigation
+import com.example.telegrambackupandroid.ui.BackupTab
+import com.example.telegrambackupandroid.ui.screens.AppearanceSettingsScreen
+import com.example.telegrambackupandroid.ui.screens.BackupFoldersScreen
 import com.example.telegrambackupandroid.ui.screens.BackupHistoryScreen
 import com.example.telegrambackupandroid.ui.screens.BackupHomeScreen
 import com.example.telegrambackupandroid.ui.screens.BackupPreviewScreen
@@ -34,12 +43,16 @@ import com.example.telegrambackupandroid.ui.screens.DownloadsSettingsDialog
 import com.example.telegrambackupandroid.ui.screens.FileTypeRulesScreen
 import com.example.telegrambackupandroid.ui.screens.TelegramDestinationsScreen
 import com.example.telegrambackupandroid.ui.theme.AppearancePreferences
+import com.example.telegrambackupandroid.ui.theme.AppearanceMode
 import com.example.telegrambackupandroid.ui.theme.TelegramBackupAndroidTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class MainActivity : ComponentActivity() {
     private val backupFolders by viewModels<BackupFolders>()
     private val telegramDestinations by viewModels<TelegramDestinations>()
     private val manualBackup by viewModels<ManualBackup>()
+    private val resumeRevision = MutableStateFlow(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 systemBars.isAppearanceLightNavigationBars = !darkTheme
             }
             TelegramBackupAndroidTheme(darkTheme = darkTheme) {
-                BackupHome(backupFolders, telegramDestinations, manualBackup)
+                BackupApp(backupFolders, telegramDestinations, manualBackup, resumeRevision, mode, appearance::setMode)
             }
         }
     }
@@ -63,48 +76,65 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         backupFolders.refresh()
+        resumeRevision.value += 1
     }
 }
 
 @Composable
-private fun BackupHome(
+private fun BackupApp(
     backupFolders: BackupFolders,
     telegramDestinations: TelegramDestinations,
-    manualBackup: ManualBackup
+    manualBackup: ManualBackup,
+    resumeRevision: StateFlow<Long>,
+    appearance: AppearanceMode,
+    onAppearanceChange: (AppearanceMode) -> Unit
 ) {
     val folders by backupFolders.folders.collectAsState()
     val error by backupFolders.error.collectAsState()
     val destinationState by telegramDestinations.state.collectAsState()
-    val progress by manualBackup.progress.collectAsState()
     val destinations = (destinationState as? TelegramDestinationsState.Ready)?.items.orEmpty()
+    val context = LocalContext.current
+    val dashboard = remember(context) { BackupDashboard(context.applicationContext) }
+    var dashboardState by remember { mutableStateOf<BackupDashboardState>(BackupDashboardState.Loading) }
+    var tab by rememberSaveable { mutableStateOf(BackupTab.HOME) }
     var editingFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var previewFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var historyFolder by rememberSaveable { mutableStateOf<String?>(null) }
-    var managingDestinations by rememberSaveable { mutableStateOf(false) }
+    var historyFolderName by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyRunId by rememberSaveable { mutableStateOf<Long?>(null) }
     var configuringDownloads by rememberSaveable { mutableStateOf(false) }
     val previewStateHolder = rememberSaveableStateHolder()
+    val tabStateHolder = rememberSaveableStateHolder()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(backupFolders::add)
     }
     val folder = folders?.firstOrNull { it.uri.toString() == editingFolder }
     val preview = folders?.firstOrNull { it.uri.toString() == previewFolder }
-    val history = folders?.firstOrNull { it.uri.toString() == historyFolder }
+    val historyUri = historyFolder
+    val openHistory: (String, String, Long?) -> Unit = { uri, name, id ->
+        historyFolder = uri
+        historyFolderName = name
+        historyRunId = id
+    }
 
-    if (managingDestinations) {
-        val closeDestinations = { managingDestinations = false }
-        BackHandler(onBack = closeDestinations)
-        TelegramDestinationsScreen(
-            state = destinationState,
-            onBack = closeDestinations,
-            onRetry = telegramDestinations::reload,
-            onSave = telegramDestinations::save
-        )
-    } else if (history != null) {
-        val closeHistory = { historyFolder = null }
+    if (historyUri != null) {
+        val closeHistory = {
+            historyFolder = null
+            historyFolderName = null
+            historyRunId = null
+        }
         BackHandler(onBack = closeHistory)
-        BackupHistoryScreen(history, manualBackup, onBack = closeHistory)
+        key(historyUri, historyRunId) {
+            BackupHistoryScreen(
+                folderUri = Uri.parse(historyUri),
+                folderName = historyFolderName ?: stringResource(R.string.selected_folder),
+                backup = manualBackup,
+                initialRunId = historyRunId,
+                onBack = closeHistory
+            )
+        }
     } else if (preview != null) {
-        val context = LocalContext.current
+        val progress by manualBackup.progress.collectAsState()
         val scanner = remember(context) { BackupPreviewScanner(context.contentResolver) }
         val destinationStore = remember(context) { TelegramDestinationStore(context) }
         val closePreview = {
@@ -119,26 +149,15 @@ private fun BackupHome(
                 backupRunning = progress != null,
                 onBack = closePreview,
                 onScan = { scanner.scanForReview(preview, it, destinationStore) },
-                onHistory = { historyFolder = preview.uri.toString() },
+                onHistory = { openHistory(preview.uri.toString(), preview.name, null) },
                 onBackup = { items ->
                     if (manualBackup.start(preview, items)) {
-                        historyFolder = preview.uri.toString()
+                        openHistory(preview.uri.toString(), preview.name, null)
                     }
                 }
             )
         }
-    } else if (folder == null) {
-        BackupHomeScreen(
-            folders = folders,
-            error = error?.let { stringResource(it) },
-            onAddFolder = { picker.launch(null) },
-            onRemoveFolder = { backupFolders.remove(it.uri) },
-            onEditRules = { editingFolder = it.uri.toString() },
-            onPreview = { previewFolder = it.uri.toString() },
-            onManageDestinations = { managingDestinations = true },
-            onConfigureDownloads = { configuringDownloads = true }
-        )
-    } else {
+    } else if (folder != null) {
         val closeRules = { editingFolder = null }
         BackHandler(onBack = closeRules)
         FileTypeRulesScreen(
@@ -148,6 +167,50 @@ private fun BackupHome(
             onSave = { rule, result -> backupFolders.saveRule(folder.uri, rule, result) },
             onRemove = { rule, result -> backupFolders.removeRule(folder.uri, rule.id, result) }
         )
+    } else {
+        BackHandler(enabled = tab != BackupTab.HOME) { tab = BackupTab.HOME }
+        BackupNavigation(tab, onSelect = { tab = it }) {
+            tabStateHolder.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    BackupTab.HOME -> {
+                        val resumed by resumeRevision.collectAsState()
+                        val resultsVersion by manualBackup.historyRevision.collectAsState()
+                        var retry by remember { mutableStateOf(0L) }
+                        LaunchedEffect(dashboard, folders, destinationState, resumed, resultsVersion, retry) {
+                            dashboard.load().collect { next ->
+                                if (next != BackupDashboardState.Loading || dashboardState !is BackupDashboardState.Ready) {
+                                    dashboardState = next
+                                }
+                            }
+                        }
+                        BackupHomeScreen(
+                            state = dashboardState,
+                            folderError = error?.let { stringResource(it) },
+                            onAddFolder = { picker.launch(null) },
+                            onManageFolders = { tab = BackupTab.FOLDERS },
+                            onManageDestinations = { tab = BackupTab.TELEGRAM },
+                            onOpenRun = openHistory,
+                            onRetry = { retry += 1 }
+                        )
+                    }
+                    BackupTab.FOLDERS -> BackupFoldersScreen(
+                        folders = folders,
+                        error = error?.let { stringResource(it) },
+                        onAddFolder = { picker.launch(null) },
+                        onRemoveFolder = { backupFolders.remove(it.uri) },
+                        onEditRules = { editingFolder = it.uri.toString() },
+                        onPreview = { previewFolder = it.uri.toString() },
+                        onConfigureDownloads = { configuringDownloads = true }
+                    )
+                    BackupTab.TELEGRAM -> TelegramDestinationsScreen(
+                        state = destinationState,
+                        onRetry = telegramDestinations::reload,
+                        onSave = telegramDestinations::save
+                    )
+                    BackupTab.SETTINGS -> AppearanceSettingsScreen(appearance, onAppearanceChange)
+                }
+            }
+        }
     }
     if (configuringDownloads) {
         DownloadsSettingsDialog(
