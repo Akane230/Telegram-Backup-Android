@@ -2,6 +2,7 @@ package com.example.telegrambackupandroid.backup.history
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.example.telegrambackupandroid.backup.BackupResult
@@ -11,6 +12,26 @@ import java.io.File
 internal data class UploadIdentity(val document: String, val digest: String, val chat: String)
 
 internal data class HistoryRun(val id: Long, val startedAt: Long, val complete: Boolean, val automatic: Boolean)
+
+internal data class HistoryEntryCounts(
+    val sent: Long,
+    val definiteFailures: Long,
+    val recordedSkips: Long,
+    val unconfirmed: Long,
+    val sending: Long
+)
+
+internal data class HistoryTotals(
+    val entries: HistoryEntryCounts,
+    val completedRuns: Long,
+    val incompleteRuns: Long
+)
+
+internal data class HistoryRunSummary(
+    val folderUri: String,
+    val run: HistoryRun,
+    val entries: HistoryEntryCounts
+)
 
 internal data class HistoryEntry(
     val path: String,
@@ -143,6 +164,63 @@ internal class BackupHistory(
         }
     }
 
+    fun deviceTotals(): HistoryTotals = readableDatabase.rawQuery(
+        """
+        SELECT $ENTRY_COUNTS,
+            (SELECT COUNT(*) FROM runs WHERE complete != 0),
+            (SELECT COUNT(*) FROM runs WHERE complete = 0)
+        FROM entries JOIN runs ON runs.id = entries.run_id
+        """.trimIndent(), null
+    ).use { cursor ->
+        check(cursor.moveToFirst())
+        HistoryTotals(cursor.entryCounts(0), cursor.getLong(5), cursor.getLong(6))
+    }
+
+    fun runSummariesFor(folderUri: String): List<HistoryRunSummary> =
+        summarizeRuns("WHERE folder = ?", arrayOf(folderUri))
+
+    fun runSummary(folderUri: String, runId: Long?): HistoryRunSummary? {
+        if (runId == null) return null
+        return summarizeRuns("WHERE folder = ? AND id = ?", arrayOf(folderUri, runId.toString())).singleOrNull()
+    }
+
+    fun recentRunSummaries(savedFolderUris: Set<String>, limit: Int): List<HistoryRunSummary> {
+        require(limit >= 0)
+        if (limit == 0 || savedFolderUris.isEmpty()) return emptyList()
+
+        // Leave one binding for LIMIT within SQLite's minimum supported variable limit.
+        return savedFolderUris.chunked(998).flatMap { folders ->
+            val placeholders = folders.joinToString(",") { "?" }
+            summarizeRuns("WHERE folder IN ($placeholders) ORDER BY id DESC LIMIT ?", (folders + limit.toString()).toTypedArray())
+        }.sortedByDescending { it.run.id }.take(limit)
+    }
+
+    private fun summarizeRuns(selection: String, args: Array<String>): List<HistoryRunSummary> =
+        readableDatabase.rawQuery(
+            """
+            SELECT runs.id, runs.started, runs.complete, runs.automatic, runs.folder, $ENTRY_COUNTS
+            FROM (SELECT id, started, complete, automatic, folder FROM runs $selection) AS runs
+            LEFT JOIN entries ON entries.run_id = runs.id
+            GROUP BY runs.id
+            ORDER BY runs.id DESC
+            """.trimIndent(), args
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val run = HistoryRun(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2) != 0, cursor.getInt(3) != 0)
+                    add(HistoryRunSummary(cursor.getString(4), run, cursor.entryCounts(5)))
+                }
+            }
+        }
+
+    private fun Cursor.entryCounts(offset: Int) = HistoryEntryCounts(
+        sent = getLong(offset),
+        definiteFailures = getLong(offset + 1),
+        recordedSkips = getLong(offset + 2),
+        unconfirmed = getLong(offset + 3),
+        sending = getLong(offset + 4)
+    )
+
     private fun insertEntry(
         db: SQLiteDatabase,
         run: Long,
@@ -159,4 +237,16 @@ internal class BackupHistory(
         put("digest", identity?.digest)
         put("chat", identity?.chat)
     })
+
+    private companion object {
+        // Scheduled runs omit some skips. These counts describe persisted entries only.
+        const val ENTRY_COUNTS = """
+            COUNT(CASE WHEN status = 'SENT' THEN 1 END),
+            COUNT(CASE WHEN status IN ('UNREADABLE', 'NETWORK_FAILED', 'TELEGRAM_REJECTED', 'RATE_LIMITED') THEN 1 END),
+            COUNT(CASE WHEN status IN ('RULE_SKIP', 'NO_RULE', 'EXCLUDED', 'DESTINATION_MISSING',
+                'TOO_LARGE', 'ALREADY_SENT', 'PREVIOUS_UNCONFIRMED', 'EXISTING_AT_SETUP') THEN 1 END),
+            COUNT(CASE WHEN status = 'UNCONFIRMED' THEN 1 END),
+            COUNT(CASE WHEN status = 'SENDING' THEN 1 END)
+        """
+    }
 }
