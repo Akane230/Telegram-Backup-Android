@@ -11,7 +11,7 @@ The paths below are relative to `app/src/main/java/com/example/telegrambackupand
 | `MainActivity.kt` | Android entry point and Compose navigation between screens |
 | `AutomaticBackupWorker.kt` | WorkManager entry point for scheduled runs |
 | `ui/screens/` | Home, file-type rules, preview, history, Telegram destinations, and Downloads settings |
-| `ui/components/` and `ui/theme/` | Automatic backup controls and the Compose theme |
+| `ui/components/` and `ui/theme/` | Automatic backup controls, the Compose theme, and local appearance preferences |
 | `source/` | Folder selections and read grants, document-tree scanning, and Downloads access |
 | `backup/` | Rule matching, preview results, upload planning, and the shared runner |
 | `backup/dashboard/` | Read-only dashboard totals, saved-folder summaries, and run details |
@@ -41,6 +41,10 @@ Each collection of `BackupDashboard.load` reads the current folder selections, s
 
 `BackupDashboard.runDetails` requires the exact folder URI and run ID before reading file entries. The dashboard uses the existing stores and database schema. Name search, scroll restoration, and route navigation belong to the UI.
 
+## Appearance
+
+`AppearancePreferences` exposes the saved mode as a flow. `MainActivity` observes it and resolves System against the Android configuration. The resolved light or dark mode drives the root Compose theme and system bar icons. The theme owns the color schemes, and palette previews can supply their own light or dark mode.
+
 ## On-device storage
 
 | Data | Location |
@@ -49,6 +53,7 @@ Each collection of `BackupDashboard.load` reads the current folder selections, s
 | Saved folder selections and file-type rules | App-private `backup_folders` preferences |
 | Downloads enrollment and existing-file baseline | App-private `downloads_settings` preferences |
 | Schedule approvals and scan settings | App-private `automatic_backup` preferences |
+| Appearance mode | App-private `appearance` preferences, excluded from Android backup and device transfer |
 | Encrypted tokens and chat IDs | `noBackupFilesDir/telegram-destinations`, encrypted with an Android Keystore key |
 | Run and upload history | `noBackupFilesDir/manual-backup.db` |
 | Temporary upload copies | `cacheDir/manual-backup/` |
