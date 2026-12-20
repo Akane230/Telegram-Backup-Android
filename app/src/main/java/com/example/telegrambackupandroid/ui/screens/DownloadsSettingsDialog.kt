@@ -6,20 +6,26 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import com.example.telegrambackupandroid.ui.components.NeonAlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +41,18 @@ import androidx.compose.ui.unit.dp
 import com.example.telegrambackupandroid.R
 import com.example.telegrambackupandroid.source.DownloadsMode
 import com.example.telegrambackupandroid.source.DownloadsSource
+import com.example.telegrambackupandroid.ui.components.Caption
+import com.example.telegrambackupandroid.ui.components.NeonButton
+import com.example.telegrambackupandroid.ui.components.NeonPanel
+import com.example.telegrambackupandroid.ui.components.RaisedAction
+import com.example.telegrambackupandroid.ui.components.ScreenTitle
+import com.example.telegrambackupandroid.ui.components.insetFace
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DownloadsSettingsDialog(
     initial: DownloadsMode?,
+    onPickFolder: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (DownloadsMode, (Int?) -> Unit) -> Unit
 ) {
@@ -53,49 +67,50 @@ internal fun DownloadsSettingsDialog(
         error = if (hasPermission) null else R.string.downloads_permission_declined
     }
 
-    NeonAlertDialog(
+    ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = {
-            Text(stringResource(if (initial == null) R.string.downloads_add else R.string.downloads_settings))
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (!hasPermission) {
-                    Text(stringResource(R.string.downloads_permission_explanation))
-                } else {
-                    Column(Modifier.selectableGroup()) {
-                        DownloadsMode.entries.forEach { option ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().selectable(
-                                    selected = mode == option,
-                                    role = Role.RadioButton,
-                                    enabled = !saving,
-                                    onClick = { mode = option }
-                                ).padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(selected = mode == option, onClick = null, enabled = !saving)
-                                Column {
-                                    Text(stringResource(option.label), style = MaterialTheme.typography.titleSmall)
-                                    val description = if (option == DownloadsMode.NEW_ONLY) R.string.downloads_new_hint
-                                        else R.string.downloads_include_hint
-                                    Text(stringResource(description), style = MaterialTheme.typography.bodyMedium)
-                                }
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { !saving }
+        ),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            ScreenTitle(stringResource(if (initial == null) R.string.downloads_add else R.string.downloads_settings),
+                stringResource(R.string.downloads_required)) {
+                RaisedAction(Icons.Filled.Close, android.R.string.cancel, onDismiss, true, enabled = !saving)
+            }
+            if (!hasPermission) Caption(stringResource(R.string.downloads_permission_explanation))
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DownloadsMode.entries.forEach { option ->
+                    val selected = mode == option
+                    val row: @Composable () -> Unit = {
+                        Row(
+                            Modifier.fillMaxWidth().selectable(selected, !saving, Role.RadioButton) { mode = option }.padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(option.label), style = MaterialTheme.typography.titleSmall)
+                                Caption(stringResource(if (option == DownloadsMode.NEW_ONLY) R.string.downloads_new_hint
+                                    else R.string.downloads_include_hint))
                             }
+                            RadioButton(selected, onClick = null, enabled = !saving)
                         }
                     }
+                    if (selected) {
+                        Surface(Modifier.insetFace(16.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary), content = row)
+                    } else NeonPanel(radius = 16.dp, content = row)
                 }
-                if (saving) Text(stringResource(R.string.downloads_saving))
-                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
-        },
-        confirmButton = {
+            if (saving) Text(stringResource(R.string.downloads_saving))
+            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (hasPermission) {
-                TextButton(
+                NeonButton(modifier = Modifier.fillMaxWidth(),
                     enabled = !saving,
                     onClick = {
                         if (!source.hasPermission()) {
@@ -113,7 +128,7 @@ internal fun DownloadsSettingsDialog(
                     }
                 ) { Text(stringResource(if (initial == null) R.string.downloads_add else R.string.downloads_save)) }
             } else {
-                TextButton(onClick = {
+                NeonButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     error = null
                     try {
                         permissionSettings.launch(
@@ -131,11 +146,12 @@ internal fun DownloadsSettingsDialog(
                     }
                 }) { Text(stringResource(R.string.downloads_open_settings)) }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(android.R.string.cancel)) }
+            if (initial == null) {
+                RaisedAction(null, R.string.use_folder_picker, onPickFolder,
+                    modifier = Modifier.fillMaxWidth(), enabled = !saving)
+            }
         }
-    )
+    }
 }
 
 internal val DownloadsMode.label: Int

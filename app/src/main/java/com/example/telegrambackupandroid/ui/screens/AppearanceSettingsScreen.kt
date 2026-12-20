@@ -8,36 +8,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.telegrambackupandroid.R
-import com.example.telegrambackupandroid.ui.components.NeonGlassSurface
+import com.example.telegrambackupandroid.ui.components.NeonPanel
+import com.example.telegrambackupandroid.ui.components.Segments
 import com.example.telegrambackupandroid.ui.theme.AppearanceMode
 import com.example.telegrambackupandroid.ui.theme.Cyan
 import com.example.telegrambackupandroid.ui.theme.Ice
@@ -50,62 +42,37 @@ import com.example.telegrambackupandroid.ui.theme.Violet
 @Composable
 internal fun AppearanceSettingsScreen(mode: AppearanceMode, onModeChange: (AppearanceMode) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading(R.string.settings_appearance)
                 SupportingText(R.string.settings_appearance_description)
-                Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
-                    FlowRow(
-                        Modifier.fillMaxWidth().selectableGroup().padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        for (option in AppearanceMode.entries) {
-                            val selected = option == mode
-                            val label = when (option) {
-                                AppearanceMode.SYSTEM -> R.string.appearance_system
-                                AppearanceMode.LIGHT -> R.string.appearance_light
-                                AppearanceMode.DARK -> R.string.appearance_dark
-                            }
-                            val indicator = if (selected) {
-                                Modifier.background(colors.surface, CircleShape).border(2.dp, colors.primary, CircleShape)
-                            } else Modifier
-                            Row(
-                                Modifier.weight(1f).clip(CircleShape)
-                                    .then(indicator)
-                                    .selectable(selected, role = Role.RadioButton) { onModeChange(option) }
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (selected) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = colors.primary)
-                                Text(stringResource(label), textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                            }
-                        }
-                    }
-                }
+                Segments(
+                    listOf(R.string.appearance_system to Icons.Filled.BrightnessAuto,
+                        R.string.appearance_light to Icons.Filled.LightMode, R.string.appearance_dark to Icons.Filled.DarkMode),
+                    mode.ordinal
+                ) { onModeChange(AppearanceMode.entries[it]) }
             }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading(R.string.settings_color_palette)
-                NeonGlassSurface(Modifier.fillMaxWidth()) {
+                NeonPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.settings_neon_circuit), style = MaterialTheme.typography.titleMedium)
                         FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.15f) 3 else 5,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             for ((color, hex) in NeonSwatches) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    val shape = MaterialTheme.shapes.small
-                                    Box(Modifier.height(34.dp).width(48.dp)
+                                    val shape = MaterialTheme.shapes.medium
+                                    Box(Modifier.height(44.dp).fillMaxWidth()
                                         .background(color, shape).border(1.dp, colors.outlineVariant, shape))
-                                    Text(hex, style = NeonMono.copy(fontSize = 11.sp, lineHeight = 16.sp))
+                                    Text(hex, style = NeonMono.copy(fontSize = 10.sp, lineHeight = 16.sp))
                                 }
                             }
                         }
@@ -114,12 +81,7 @@ internal fun AppearanceSettingsScreen(mode: AppearanceMode, onModeChange: (Appea
             }
         }
         item {
-            Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionHeading(R.string.settings_local_storage)
-                    SupportingText(R.string.settings_local_storage_description)
-                }
-            }
+            SupportingText(R.string.settings_local_storage_description)
         }
     }
 }

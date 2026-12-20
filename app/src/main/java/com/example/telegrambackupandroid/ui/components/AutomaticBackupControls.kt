@@ -1,19 +1,31 @@
 package com.example.telegrambackupandroid.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,29 +37,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.example.telegrambackupandroid.R
 import com.example.telegrambackupandroid.backup.PreviewOptions
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupReview
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupScheduler
 import com.example.telegrambackupandroid.backup.schedule.AutomaticBackupStatus
-import com.example.telegrambackupandroid.R
 import com.example.telegrambackupandroid.source.BackupFolder
 import com.example.telegrambackupandroid.ui.screens.matcherLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AutomaticBackupControls(
     folder: BackupFolder,
     review: AutomaticBackupReview?,
     onReviewRejected: () -> Unit,
-    onUseOptions: (PreviewOptions) -> Unit
+    onDismiss: () -> Unit,
+    canScan: Boolean,
+    onUseOptions: (PreviewOptions?) -> Unit
 ) {
     val context = LocalContext.current
     val scheduler = remember(context) { AutomaticBackupScheduler(context) }
     val scheduleFlow = remember(scheduler, folder.uri) { scheduler.observe(folder.uri) }
     val schedule by scheduleFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
-    var confirming by remember(folder.uri, review) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     fun update(onFailure: () -> Unit = {}, action: suspend () -> Boolean) {
@@ -62,7 +76,7 @@ internal fun AutomaticBackupControls(
                 } catch (_: Exception) {
                     false
                 }
-                confirming = false
+                if (saved) onDismiss()
                 if (!saved) {
                     failed = true
                     onFailure()
@@ -73,111 +87,114 @@ internal fun AutomaticBackupControls(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.automatic_backup_title), style = MaterialTheme.typography.titleMedium)
-        val status = schedule?.status
-        NeonStatusChip(
-            stringResource(
-                when (status) {
-                    AutomaticBackupStatus.ENABLED -> R.string.automatic_backup_enabled
-                    AutomaticBackupStatus.PAUSED -> R.string.automatic_backup_paused
-                    AutomaticBackupStatus.NEEDS_REVIEW -> R.string.automatic_backup_review_status
-                    null -> R.string.automatic_backup_off_status
-                }
-            ),
-            when (status) {
-                AutomaticBackupStatus.ENABLED -> StatusTone.SUCCESS
-                AutomaticBackupStatus.NEEDS_REVIEW -> StatusTone.WARNING
-                AutomaticBackupStatus.PAUSED, null -> StatusTone.NEUTRAL
-            }
-        )
-        when (status) {
-            AutomaticBackupStatus.NEEDS_REVIEW -> Text(stringResource(R.string.automatic_backup_review))
-            null -> Text(stringResource(R.string.automatic_backup_off))
-            else -> Unit
-        }
-        if (status == AutomaticBackupStatus.ENABLED) {
-            val current = checkNotNull(schedule)
-            Text(stringResource(if (current.unmetered) R.string.automatic_unmetered else R.string.automatic_any_network))
-            if (current.charging) Text(stringResource(R.string.automatic_charging))
-            TextButton(onClick = { update { scheduler.pause(folder.uri) } }, enabled = !busy) {
-                Text(stringResource(R.string.automatic_backup_pause))
-            }
-        }
-        schedule?.let { current ->
-            TextButton(onClick = { onUseOptions(current.options) }, enabled = !busy) {
-                Text(stringResource(R.string.automatic_backup_use_options))
-            }
-        }
-        if (review != null && folder.accessible) {
-            TextButton(onClick = { confirming = true }, enabled = !busy) {
-                Text(
-                    stringResource(
-                        if (status == AutomaticBackupStatus.ENABLED) R.string.automatic_backup_update
-                        else R.string.automatic_backup_set_up
-                    )
-                )
-            }
-        }
-        if (failed && !confirming) {
-            Text(stringResource(R.string.automatic_backup_save_error), color = MaterialTheme.colorScheme.error)
-        }
-    }
-
-    if (confirming && review != null) {
-        val options = review.scope.options
-        var unmetered by remember { mutableStateOf(schedule?.unmetered ?: true) }
-        var charging by remember { mutableStateOf(schedule?.charging ?: false) }
-        NeonAlertDialog(
-            onDismissRequest = { if (!busy) confirming = false },
-            title = { Text(stringResource(R.string.automatic_backup_title)) },
-            text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(folder.name, style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.automatic_backup_timing))
-                    Text(stringResource(if (options.includeSubfolders) R.string.preview_include_subfolders else R.string.automatic_backup_root_only))
-                    if (options.excludedPaths.isNotEmpty()) {
-                        Text(stringResource(R.string.preview_exclusions))
-                        Text(options.excludedPaths.sorted().joinToString("\n"))
-                    }
-                    for ((rule, target) in review.routes) {
-                        Text(
+    val status = schedule?.status
+    val options = review?.scope?.options ?: schedule?.options
+    var unmetered by remember(schedule) { mutableStateOf(schedule?.unmetered ?: true) }
+    var charging by remember(schedule) { mutableStateOf(schedule?.charging ?: false) }
+    ModalBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy }),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.automatic_backup_title), style = MaterialTheme.typography.titleLarge)
+                        NeonStatusChip(
                             stringResource(
-                                R.string.automatic_backup_route,
-                                rule.matcherLabel(), target.name, target.chatId.toString()
-                            )
+                                when (status) {
+                                    AutomaticBackupStatus.ENABLED -> R.string.automatic_backup_enabled
+                                    AutomaticBackupStatus.PAUSED -> R.string.automatic_backup_paused
+                                    AutomaticBackupStatus.NEEDS_REVIEW -> R.string.automatic_backup_review_status
+                                    null -> R.string.automatic_backup_off_status
+                                }
+                            ),
+                            when (status) {
+                                AutomaticBackupStatus.ENABLED -> StatusTone.SUCCESS
+                                AutomaticBackupStatus.NEEDS_REVIEW -> StatusTone.WARNING
+                                AutomaticBackupStatus.PAUSED, null -> StatusTone.NEUTRAL
+                            }
                         )
                     }
-                    ScheduleCheckbox(R.string.automatic_unmetered, unmetered, !busy) { unmetered = it }
-                    ScheduleCheckbox(R.string.automatic_charging, charging, !busy) { charging = it }
+                    Caption(folder.name)
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy && folder.accessible,
-                    onClick = { update(onReviewRejected) { scheduler.enable(review, unmetered, charging) } }
-                ) { Text(stringResource(R.string.automatic_backup_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }, enabled = !busy) {
-                    Text(stringResource(android.R.string.cancel))
+                RaisedAction(Icons.Filled.Close, android.R.string.cancel, onDismiss, true, enabled = !busy)
+            }
+            if (options != null) {
+                NeonListSurface {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        review?.routes?.forEach { (rule, target) ->
+                            PolicyRow(R.string.destination_label, stringResource(R.string.automatic_backup_route,
+                                rule.matcherLabel(), target.name, target.chatId.toString()))
+                        }
+                        PolicyRow(R.string.subfolders, stringResource(if (options.includeSubfolders)
+                            R.string.automatic_backup_enabled else R.string.automatic_backup_off_status))
+                        PolicyRow(R.string.exclusions, options.excludedPaths.sorted().joinToString(", ")
+                            .ifEmpty { stringResource(R.string.none) })
+                    }
                 }
             }
-        )
+            if (review == null) {
+                Caption(stringResource(if (status == AutomaticBackupStatus.NEEDS_REVIEW)
+                    R.string.automatic_backup_review else R.string.automatic_backup_off))
+                if (schedule != null) {
+                    RaisedAction(Icons.Filled.History, R.string.automatic_backup_use_options,
+                        { onUseOptions(schedule?.options) }, modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && folder.accessible)
+                }
+            }
+            if (options != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.network_policy), style = MaterialTheme.typography.titleSmall)
+                    Segments(listOf(R.string.automatic_unmetered to Icons.Filled.Wifi,
+                        R.string.automatic_any_network to Icons.Filled.CellTower), if (unmetered) 0 else 1,
+                        !busy && review != null) { unmetered = it == 0 }
+                }
+                NeonPanel(Modifier.fillMaxWidth(), 16.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(charging, !busy && review != null, Role.Switch) { charging = it }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.automatic_charging), Modifier.weight(1f))
+                        Switch(charging, null, enabled = !busy && review != null)
+                    }
+                }
+            }
+            Caption(stringResource(R.string.automatic_backup_timing))
+            if (failed) Text(stringResource(R.string.automatic_backup_save_error), color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (status == AutomaticBackupStatus.ENABLED) {
+                    RaisedAction(Icons.Filled.Pause, R.string.automatic_backup_pause,
+                        { update { scheduler.pause(folder.uri) } }, enabled = !busy)
+                }
+                NeonButton(
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy && folder.accessible && (review != null || canScan),
+                    onClick = {
+                        if (review == null) onUseOptions(null)
+                        else update(onReviewRejected) { scheduler.enable(review, unmetered, charging) }
+                    }
+                ) {
+                    Text(stringResource(when {
+                        review == null -> R.string.preview_scan
+                        status == AutomaticBackupStatus.ENABLED -> R.string.keep_enabled
+                        else -> R.string.automatic_backup_save
+                    }))
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun ScheduleCheckbox(label: Int, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled, Role.Checkbox, onCheckedChange),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
-        Text(stringResource(label))
+private fun PolicyRow(label: Int, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Caption(stringResource(label))
+        Text(value, Modifier.weight(1f), textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall)
     }
 }

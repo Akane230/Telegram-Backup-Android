@@ -1,14 +1,17 @@
 package com.example.telegrambackupandroid.ui.components
 
 import android.graphics.Paint
+import android.graphics.Path
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,8 +34,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.telegrambackupandroid.ui.theme.Cyan
 import com.example.telegrambackupandroid.ui.theme.LocalGlassEnabled
 import com.example.telegrambackupandroid.ui.theme.LocalNeonColors
@@ -61,9 +64,9 @@ internal fun NeonAmbientBackdrop(
             center = Offset(left + width * x, width * y),
             radius = width * radius
         )
-        val cyan = light(Cyan, if (dark) .27f else .40f, .04f, .47f, .72f)
-        val violet = light(Violet, if (dark) .36f else .30f, .94f, .80f, .74f)
-        val magenta = light(Magenta, if (dark) .25f else .18f, .38f, 1.08f, .59f)
+        val cyan = light(Cyan, if (dark) .08f else .07f, .04f, .47f, .72f)
+        val violet = light(Violet, if (dark) .09f else .06f, .94f, .80f, .74f)
+        val magenta = light(Magenta, if (dark) .06f else .04f, .38f, 1.08f, .59f)
         onDrawBehind {
             drawRect(background)
             if (ambient) {
@@ -135,29 +138,93 @@ internal fun NeonGlassSurface(
 }
 
 @Composable
-internal fun NeonRaisedIcon(size: Dp, content: @Composable () -> Unit) {
-    val face = MaterialTheme.colorScheme.surface
+internal fun Modifier.raisedFace(radius: Dp, face: Color, depth: Float = 1f): Modifier {
     val neon = LocalNeonColors.current
-    Box(
-        Modifier.size(size).drawWithCache {
-            val offset = 5.dp.toPx()
-            val blur = 10.dp.toPx()
-            val radius = 16.dp.toPx()
-            fun shadow(color: Color, shift: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = face.toArgb()
-                setShadowLayer(blur, shift, shift, color.toArgb())
+    return drawWithCache {
+        val offset = 6.dp.toPx() * depth
+        val blur = 14.dp.toPx() * depth
+        val corner = minOf(radius.toPx(), size.height / 2f, size.width / 2f)
+        fun shadow(color: Color, shift: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = face.toArgb()
+            setShadowLayer(blur, shift, shift, color.toArgb())
+        }
+        val highlight = shadow(neon.controlHighlight, -offset)
+        val shade = shadow(neon.controlShade, offset)
+        onDrawBehind {
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, corner, corner, highlight)
+                canvas.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, corner, corner, shade)
             }
-            val highlight = shadow(neon.controlHighlight, -offset)
-            val shade = shadow(neon.controlShade, offset)
-            onDrawBehind {
-                drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.drawRoundRect(0f, 0f, this.size.width, this.size.height, radius, radius, highlight)
-                    canvas.nativeCanvas.drawRoundRect(0f, 0f, this.size.width, this.size.height, radius, radius, shade)
+        }
+    }
+}
+
+// Only the shadows of the surrounding frame should be visible inside the field.
+@Composable
+internal fun Modifier.insetFace(radius: Dp): Modifier {
+    val neon = LocalNeonColors.current
+    return drawWithCache {
+        val offset = 3.dp.toPx()
+        val blur = 8.dp.toPx()
+        val corner = minOf(radius.toPx(), size.height / 2f, size.width / 2f)
+        val opening = Path().apply {
+            addRoundRect(0f, 0f, size.width, size.height, corner, corner, Path.Direction.CW)
+        }
+        val frame = Path(opening).apply {
+            fillType = Path.FillType.EVEN_ODD
+            addRect(-blur, -blur, size.width + blur, size.height + blur, Path.Direction.CW)
+        }
+        fun shadow(color: Color, shift: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(blur, shift, shift, color.toArgb())
+        }
+        val highlight = shadow(neon.controlHighlight, -offset)
+        val shade = shadow(neon.controlShade, offset)
+        onDrawWithContent {
+            drawContent()
+            drawIntoCanvas { canvas ->
+                with(canvas.nativeCanvas) {
+                    save()
+                    clipPath(opening)
+                    drawPath(frame, highlight)
+                    drawPath(frame, shade)
+                    restore()
                 }
             }
-        },
-        contentAlignment = Alignment.Center
-    ) { content() }
+        }
+    }
+}
+
+@Composable
+internal fun NeonPanel(
+    modifier: Modifier = Modifier,
+    radius: Dp = 24.dp,
+    content: @Composable () -> Unit
+) {
+    val face = MaterialTheme.colorScheme.surface
+    Surface(
+        modifier = modifier.raisedFace(radius, face),
+        shape = RoundedCornerShape(radius),
+        color = face,
+        content = content
+    )
+}
+
+@Composable
+internal fun NeonRaisedIcon(size: Dp, content: @Composable () -> Unit) {
+    NeonPanel(Modifier.size(size), 16.dp) {
+        Box(contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+@Composable
+internal fun NeonListSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        content = content
+    )
 }
 
 @Composable

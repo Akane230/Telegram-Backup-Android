@@ -40,9 +40,9 @@ The existing `approval` field stores a fingerprint of the folder URI, ordered ru
 
 Each collection of `BackupDashboard.load` reads the current folder selections, saved destinations, schedules, and SQLite history on the I/O dispatcher. It emits loading followed by a ready snapshot or an unavailable state. Ready data includes per-folder setup states based on the saved Send rules and their destination links. The schedule status comes from stored settings, and the recent list is filtered to the saved folder URIs before applying its limit.
 
-`BackupDashboard.runDetails` requires the exact folder URI and run ID before reading file entries. The dashboard uses the existing stores and database schema. Name search, scroll restoration, and route navigation belong to the UI.
+`BackupDashboard.runDetails` requires the exact folder URI and run ID before reading file entries. The dashboard uses the existing stores and database schema. The Folders tab saves the search text and selected URI in Compose. Preview groups a copy of the plan for display and passes the original ordered plan to confirmation and upload.
 
-Home reloads the snapshot when it becomes visible, when the activity resumes, when saved folders or destination data changes, and when the shared runner publishes a new history revision. The runner increments this process-local signal when a manual or scheduled run exits. Top-level destinations have separate saveable UI state. Opening a recent row passes its folder URI and run ID to History. An explicit run ID must match a run for that folder. Opening History from Preview defaults to the newest run for the selected folder.
+Home and Folders reload the snapshot when either becomes visible, when the activity resumes, when saved folders or destination data changes, and when the shared runner publishes a new history revision. The runner increments this process-local signal when a manual or scheduled run exits. Top-level destinations have separate saveable UI state. Opening a recent row passes its folder URI and run ID to History. An explicit run ID must match a run for that folder. Opening History from folder details or Preview defaults to the newest run for the selected folder.
 
 ## Appearance
 
@@ -50,9 +50,9 @@ Settings writes System, Light, or Dark through `AppearancePreferences.setMode` u
 
 `AppearancePreferences` exposes the saved mode as a flow. `MainActivity` observes it and resolves System against the Android configuration. The resolved mode selects a fixed Neon Circuit Material 3 palette and matching system bar icons. The theme defines the Roboto type scale, tabular figures, and shared shapes. Roboto Mono is bundled for technical input under the SIL Open Font License. [Roboto Mono source and license](https://github.com/google/fonts/tree/main/ofl/robotomono)
 
-Shared Material 3 controls use a cyan primary action with navy text, a visible selected outline, and flat icon-and-text status chips. Home and Settings draw the Stitch cyan, violet, and magenta lighting below the app bars and cards. Translucent surfaces composite over that soft artwork with a rounded border and zero platform elevation to keep the elevation mask out of the glass. Raised icon tiles have opposing highlight and shade, while recent-run rows use an opaque surface and dividers.
+Shared Material 3 controls use a cyan primary action with navy text, a visible selected outline, and flat icon-and-text status chips. The Stitch layouts use Material icons, raised panels, and clipped inset shadows on fields and selected controls. The shared layout components provide headers, actions, grouped rows, and segmented choices. Preview and History keep long file lists lazy. The destination and rule editors are inline. Downloads and automatic backup use Material 3 bottom sheets. The schedule sheet still requires an eligible scan review before calling the scheduler.
 
-The in-window artwork and glass work on hardware-accelerated views independently of Android’s cross-window blur setting. The shared solid overlay remains available when neither effect can render. Dialogs separately use Android's window blur when enabled, fall back to an opaque fill, and reserve drawing insets for the system bars and keyboard.
+The folder removal dialog uses Android window blur when enabled, with an opaque fallback.
 
 ## On-device storage
 

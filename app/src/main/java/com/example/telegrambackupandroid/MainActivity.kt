@@ -97,7 +97,9 @@ private fun BackupApp(
     val dashboard = remember(context) { BackupDashboard(context.applicationContext) }
     var dashboardState by remember { mutableStateOf<BackupDashboardState>(BackupDashboardState.Loading) }
     var tab by rememberSaveable { mutableStateOf(BackupTab.HOME) }
+    val selectedFolder = rememberSaveable { mutableStateOf<String?>(null) }
     var editingFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAutomaticFirst by rememberSaveable { mutableStateOf(false) }
     var previewFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var historyFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var historyFolderName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -145,6 +147,7 @@ private fun BackupApp(
         previewStateHolder.SaveableStateProvider(preview.uri.toString()) {
             BackupPreviewScreen(
                 folder = preview,
+                showAutomaticFirst = showAutomaticFirst,
                 destinations = destinations,
                 backupRunning = progress != null,
                 onBack = closePreview,
@@ -169,20 +172,23 @@ private fun BackupApp(
         )
     } else {
         BackHandler(enabled = tab != BackupTab.HOME) { tab = BackupTab.HOME }
-        BackupNavigation(tab, onSelect = { tab = it }) {
+        val inDetails = tab == BackupTab.FOLDERS && folders?.any { it.uri.toString() == selectedFolder.value } == true
+        BackupNavigation(tab, onSelect = { tab = it }, showTabs = !inDetails) {
             tabStateHolder.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    BackupTab.HOME -> {
-                        val resumed by resumeRevision.collectAsState()
-                        val resultsVersion by manualBackup.historyRevision.collectAsState()
-                        var retry by remember { mutableStateOf(0L) }
-                        LaunchedEffect(dashboard, folders, destinationState, resumed, resultsVersion, retry) {
-                            dashboard.load().collect { next ->
-                                if (next != BackupDashboardState.Loading || dashboardState !is BackupDashboardState.Ready) {
-                                    dashboardState = next
-                                }
+                var retry by remember { mutableStateOf(0L) }
+                if (tab == BackupTab.HOME || tab == BackupTab.FOLDERS) {
+                    val resumed by resumeRevision.collectAsState()
+                    val resultsVersion by manualBackup.historyRevision.collectAsState()
+                    LaunchedEffect(dashboard, folders, destinationState, resumed, resultsVersion, retry) {
+                        dashboard.load().collect { next ->
+                            if (next != BackupDashboardState.Loading || dashboardState !is BackupDashboardState.Ready) {
+                                dashboardState = next
                             }
                         }
+                    }
+                }
+                when (tab) {
+                    BackupTab.HOME -> {
                         BackupHomeScreen(
                             state = dashboardState,
                             folderError = error?.let { stringResource(it) },
@@ -195,11 +201,21 @@ private fun BackupApp(
                     }
                     BackupTab.FOLDERS -> BackupFoldersScreen(
                         folders = folders,
+                        selection = selectedFolder,
+                        summaries = (dashboardState as? BackupDashboardState.Ready)?.folders.orEmpty(),
                         error = error?.let { stringResource(it) },
                         onAddFolder = { picker.launch(null) },
                         onRemoveFolder = { backupFolders.remove(it.uri) },
                         onEditRules = { editingFolder = it.uri.toString() },
-                        onPreview = { previewFolder = it.uri.toString() },
+                        onHistory = { openHistory(it.uri.toString(), it.name, null) },
+                        onPreview = {
+                            showAutomaticFirst = false
+                            previewFolder = it.uri.toString()
+                        },
+                        onAutomatic = {
+                            showAutomaticFirst = true
+                            previewFolder = it.uri.toString()
+                        },
                         onConfigureDownloads = { configuringDownloads = true }
                     )
                     BackupTab.TELEGRAM -> TelegramDestinationsScreen(
@@ -215,6 +231,10 @@ private fun BackupApp(
     if (configuringDownloads) {
         DownloadsSettingsDialog(
             initial = folders?.firstNotNullOfOrNull { it.downloads?.mode },
+            onPickFolder = {
+                configuringDownloads = false
+                picker.launch(null)
+            },
             onDismiss = { configuringDownloads = false },
             onSave = backupFolders::configureDownloads
         )
