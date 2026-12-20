@@ -36,9 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,11 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.telegrambackupandroid.R
-import com.example.telegrambackupandroid.ui.components.NeonAmbientBackdrop
-import com.example.telegrambackupandroid.ui.components.NeonGlassSurface
-import com.example.telegrambackupandroid.ui.components.NeonRaisedIcon
+import com.example.telegrambackupandroid.ui.components.insetFace
 import com.example.telegrambackupandroid.ui.theme.Cyan
-import com.example.telegrambackupandroid.ui.theme.LocalNeonColors
 
 internal enum class BackupTab(@StringRes val label: Int, @StringRes val title: Int = label) {
     HOME(R.string.navigation_home, R.string.backup_home_title),
@@ -62,47 +57,26 @@ internal enum class BackupTab(@StringRes val label: Int, @StringRes val title: I
 }
 
 @Composable
-internal fun BackupNavigation(tab: BackupTab, onSelect: (BackupTab) -> Unit, content: @Composable () -> Unit) {
+internal fun BackupNavigation(tab: BackupTab, onSelect: (BackupTab) -> Unit, showTabs: Boolean = true, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val neon = LocalNeonColors.current
-    NeonAmbientBackdrop(tab == BackupTab.HOME || tab == BackupTab.SETTINGS, Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(colors.background)) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = Color.Transparent,
             contentColor = colors.onBackground,
             topBar = {
-                NeonGlassSurface(Modifier.fillMaxWidth(), shape = RectangleShape, chrome = true) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (tab == BackupTab.HOME) {
-                            NeonRaisedIcon(36.dp) {
-                                Icon(painterResource(R.drawable.ic_backup_cloud), null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        Text(
-                            stringResource(tab.title),
-                            Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        if (tab == BackupTab.HOME) {
-                            Surface(shape = CircleShape, color = colors.surfaceContainerHigh, contentColor = colors.onSurface) {
-                                Text(
-                                    stringResource(R.string.home_on_device), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                    }
-                }
+                if (tab == BackupTab.HOME || tab == BackupTab.SETTINGS) Text(
+                    stringResource(tab.title),
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
+                        .semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium
+                )
             },
             bottomBar = {
-                NeonGlassSurface(Modifier.fillMaxWidth(), shape = RectangleShape, chrome = true) {
+                if (showTabs) Surface(Modifier.fillMaxWidth(), color = colors.surface, shadowElevation = 12.dp) {
                     Row(
                         Modifier.fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
@@ -114,10 +88,7 @@ internal fun BackupNavigation(tab: BackupTab, onSelect: (BackupTab) -> Unit, con
                         for (destination in BackupTab.entries) {
                             val selected = destination == tab
                             val inset = if (selected) {
-                                Modifier.background(
-                                    Brush.linearGradient(listOf(neon.controlShade, colors.surface, neon.controlHighlight)),
-                                    CircleShape
-                                ).border(2.dp, colors.primary, CircleShape)
+                                Modifier.border(2.dp, colors.primary, CircleShape).insetFace(32.dp)
                             } else Modifier
                             val accentText = if (colors.primary == Cyan) colors.primary else colors.secondary
                             val tint = if (selected) accentText else colors.onSurfaceVariant

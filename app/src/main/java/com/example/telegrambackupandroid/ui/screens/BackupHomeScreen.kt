@@ -1,7 +1,8 @@
 package com.example.telegrambackupandroid.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +50,8 @@ import com.example.telegrambackupandroid.backup.dashboard.DashboardRun
 import com.example.telegrambackupandroid.backup.dashboard.FolderSetup
 import com.example.telegrambackupandroid.backup.dashboard.RunOutcome
 import com.example.telegrambackupandroid.ui.components.NeonButton
-import com.example.telegrambackupandroid.ui.components.NeonGlassSurface
+import com.example.telegrambackupandroid.ui.components.NeonListSurface
+import com.example.telegrambackupandroid.ui.components.NeonPanel
 import com.example.telegrambackupandroid.ui.components.NeonRaisedIcon
 import com.example.telegrambackupandroid.ui.components.NeonStatusChip
 import com.example.telegrambackupandroid.ui.components.StatusTone
@@ -78,13 +82,13 @@ internal fun BackupHomeScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.45f
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (firstUse) {
                 item {
-                    NeonGlassSurface(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NeonPanel(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text(stringResource(R.string.home_first_use_title), Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineMedium)
                             HomeSupportingText(stringResource(R.string.home_first_use_description))
@@ -118,38 +122,17 @@ internal fun BackupHomeScreen(
                             )
                         }
                     }
-                    item {
-                        val unavailable = state.folders.count { !it.accessible }
-                        val needsSetup = state.folders.size - unavailable - readyFolders
-                        val folderBreakdown = buildList {
-                            add(stringResource(R.string.home_folders_ready, numbers.format(readyFolders)))
-                            if (needsSetup > 0) add(stringResource(R.string.home_folders_need_setup, numbers.format(needsSetup)))
-                            if (unavailable > 0) add(stringResource(R.string.home_folders_access_lost, numbers.format(unavailable)))
-                        }.joinToString(stringResource(R.string.home_name_separator))
-                        val names = state.destinationNames.take(2).joinToString(separator = stringResource(R.string.home_name_separator))
-                        val more = state.destinationNames.size - 2
-                        val cards = buildList {
-                            add(HomeTotal(
-                                R.string.home_backup_folders,
-                                numbers.format(state.totals.savedFolders),
-                                folderBreakdown.takeIf { state.folders.isNotEmpty() }
-                            ))
-                            add(HomeTotal(R.string.home_files_backed_up, numbers.format(state.totals.confirmedSends),
-                                stringResource(R.string.home_all_history)))
-                            if (!firstUse || !noHistory) {
-                                add(HomeTotal(R.string.home_failed_operations, numbers.format(state.totals.definiteFailures),
-                                    stringResource(R.string.home_all_history)))
-                                add(HomeTotal(R.string.telegram_destinations, numbers.format(state.totals.savedDestinations),
-                                    when {
-                                        more > 0 -> stringResource(R.string.home_more_destinations, names, numbers.format(more))
-                                        names.isNotEmpty() -> names
-                                        else -> null
-                                    }))
-                            }
-                        }
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!firstUse || !noHistory) item {
+                        val cards = listOf(
+                            HomeTotal(R.string.home_backup_folders, numbers.format(state.totals.savedFolders)),
+                            HomeTotal(R.string.home_files_backed_up, numbers.format(state.totals.confirmedSends),
+                                stringResource(R.string.home_all_history)),
+                            HomeTotal(R.string.home_failed_operations, numbers.format(state.totals.definiteFailures)),
+                            HomeTotal(R.string.telegram_destinations, numbers.format(state.totals.savedDestinations))
+                        )
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             for (group in cards.chunked(if (compact) 1 else 2)) {
-                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     for (card in group) {
                                         SummaryCard(card, Modifier.weight(1f).fillMaxHeight())
                                     }
@@ -181,7 +164,7 @@ internal fun BackupHomeScreen(
                                     Column {
                                         state.recentRuns.forEachIndexed { index, run ->
                                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                            RecentRunRow(run, dateFormat, numbers, compact) {
+                                            RecentRunRow(run, dateFormat, compact) {
                                                 onOpenRun(run.summary.folderUri, run.folderName, run.summary.run.id)
                                             }
                                         }
@@ -192,23 +175,16 @@ internal fun BackupHomeScreen(
                     }
                 }
             }
-            if (!firstUse) {
-                item {
-                    TextButton(onClick = onAddFolder) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.add_folder), Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
+
         }
     }
 }
 
-private data class HomeTotal(val label: Int, val value: String, val description: String?)
+private data class HomeTotal(val label: Int, val value: String, val description: String? = null)
 
 @Composable
 private fun SummaryCard(total: HomeTotal, modifier: Modifier) {
-    NeonGlassSurface(modifier) {
+    NeonPanel(modifier) {
         Column(Modifier.fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val colors = MaterialTheme.colorScheme
@@ -244,15 +220,15 @@ private fun SetupChecklist(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.home_setup_needed), Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        NeonListSurface() {
             Column {
                 if (missingDestination) {
-                    SetupRow(R.string.home_add_destination, R.string.home_add_destination_hint, onManageDestinations)
+                    SetupRow(1, R.string.home_add_destination, R.string.home_add_destination_hint, R.string.no_saved_destinations, onManageDestinations)
                 }
                 if (needsFolderSetup) {
                     if (missingDestination) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     val title = if (noFolders) R.string.home_choose_folder_rules else R.string.home_review_folder_rules
-                    SetupRow(title, R.string.home_folder_rules_hint, onManageFolders)
+                    SetupRow(if (missingDestination) 2 else 1, title, R.string.home_folder_rules_hint, if (noFolders) R.string.no_saved_folders else R.string.automatic_backup_review_status, onManageFolders)
                 }
             }
         }
@@ -260,17 +236,17 @@ private fun SetupChecklist(
 }
 
 @Composable
-private fun SetupRow(title: Int, hint: Int, onClick: () -> Unit) {
+private fun SetupRow(index: Int, title: Int, hint: Int, status: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.numbered_rule, index, stringResource(title)), style = MaterialTheme.typography.titleSmall)
             HomeSupportingText(stringResource(hint))
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        NeonStatusChip(stringResource(status), StatusTone.NEUTRAL, iconOverride = Icons.Filled.Schedule)
     }
 }
 
@@ -278,7 +254,6 @@ private fun SetupRow(title: Int, hint: Int, onClick: () -> Unit) {
 private fun RecentRunRow(
     run: DashboardRun,
     dateFormat: DateFormat,
-    numbers: NumberFormat,
     compact: Boolean,
     onClick: () -> Unit
 ) {
@@ -305,23 +280,13 @@ private fun RecentRunRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(run.folderName, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(run.folderName, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
                     NeonStatusChip(stringResource(label), tone)
                 }
             }
             val trigger = if (run.summary.run.automatic) R.string.home_run_automatic else R.string.home_run_manual
-            val unconfirmed = counts.unconfirmed + counts.sending
-            val results = buildList {
-                if (counts.sent > 0) add(stringResource(R.string.home_count_sent, numbers.format(counts.sent)))
-                if (counts.recordedSkips > 0) add(stringResource(R.string.home_count_skipped, numbers.format(counts.recordedSkips)))
-                if (counts.definiteFailures > 0) add(stringResource(R.string.home_count_failed, numbers.format(counts.definiteFailures)))
-                if (unconfirmed > 0) add(stringResource(R.string.home_count_unconfirmed, numbers.format(unconfirmed)))
-            }
-            val time = dateFormat.format(Date(run.summary.run.startedAt))
-            val separator = stringResource(R.string.home_run_separator)
-            val countsLabel = results.joinToString(stringResource(R.string.home_name_separator))
-            val metadata = listOf(time, stringResource(trigger), countsLabel).filter(String::isNotEmpty).joinToString(separator)
-            HomeSupportingText(metadata)
+            HomeSupportingText(dateFormat.format(Date(run.summary.run.startedAt)) +
+                stringResource(R.string.home_run_separator) + stringResource(trigger))
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -330,7 +295,7 @@ private fun RecentRunRow(
 @Composable
 private fun AddFolderButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     NeonButton(onClick = onClick, modifier = modifier) {
-        Icon(Icons.Filled.Add, null, Modifier.size(20.dp))
+        Icon(Icons.Filled.CreateNewFolder, null, Modifier.size(20.dp))
         Text(stringResource(R.string.add_folder), Modifier.padding(start = 8.dp))
     }
 }

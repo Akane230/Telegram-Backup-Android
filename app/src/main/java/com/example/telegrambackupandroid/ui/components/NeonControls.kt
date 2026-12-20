@@ -6,27 +6,28 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,11 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -61,32 +58,16 @@ internal fun NeonButton(
         animationSpec = tween(durationMillis = 150),
         label = "Button depth"
     )
-    val neon = LocalNeonColors.current
     Button(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interaction,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
-            .drawWithContent {
-                drawContent()
-                if (enabled && !focused) {
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            listOf(
-                                lerp(neon.controlHighlight, neon.controlShade, depth),
-                                lerp(neon.controlShade, neon.controlHighlight, depth)
-                            )
-                        ),
-                        cornerRadius = CornerRadius(size.height / 2f),
-                        style = Stroke(width = 2.dp.toPx()),
-                        alpha = .55f
-                    )
-                }
-            },
+            .then(if (enabled) Modifier.raisedFace(48.dp, Cyan, 1f - depth) else Modifier),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 0.dp),
+        elevation = null,
         border = if (focused) BorderStroke(3.dp, Navy) else null,
         content = content
     )
@@ -105,85 +86,61 @@ internal fun NeonTextField(
     minLines: Int = 1,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     val colors = MaterialTheme.colorScheme
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = label,
-        modifier = modifier,
-        supportingText = supportingText,
-        enabled = enabled,
-        isError = isError,
-        singleLine = singleLine,
-        minLines = minLines,
-        textStyle = textStyle,
-        keyboardOptions = keyboardOptions,
-        visualTransformation = visualTransformation,
-        shape = MaterialTheme.shapes.medium,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.surfaceContainerLow,
-            unfocusedContainerColor = colors.surfaceContainerHigh,
-            disabledContainerColor = colors.surfaceContainerHigh,
-            errorContainerColor = colors.surfaceContainerLow,
-            focusedLabelColor = if (colors.primary == Cyan) colors.primary else colors.secondary
-        )
-    )
-}
-
-@Composable
-internal fun NeonChoiceChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: @Composable () -> Unit,
-    enabled: Boolean = true
-) {
-    val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = label,
-        enabled = enabled,
-        shape = CircleShape,
-        interactionSource = interaction,
-        leadingIcon = if (selected) {
-            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-        } else null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = colors.surface,
-            selectedContainerColor = colors.surfaceContainerHigh,
-            selectedLabelColor = colors.onSurface,
-            selectedLeadingIconColor = colors.primary
-        ),
-        border = FilterChipDefaults.filterChipBorder(
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (leadingIcon == null) androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.labelLarge, label)
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = if (leadingIcon != null) label else null,
+            modifier = modifier.fillMaxWidth().insetFace(16.dp),
             enabled = enabled,
-            selected = selected,
-            borderColor = if (focused) colors.primary else colors.outline,
-            selectedBorderColor = colors.primary,
-            borderWidth = if (focused) 3.dp else 1.dp,
-            selectedBorderWidth = if (focused) 3.dp else 2.dp
+            isError = isError,
+            singleLine = singleLine,
+            minLines = minLines,
+            textStyle = textStyle,
+            keyboardOptions = keyboardOptions,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            visualTransformation = visualTransformation,
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = colors.surfaceContainerLow,
+                unfocusedContainerColor = colors.surface,
+                disabledContainerColor = colors.surfaceContainerHigh,
+                errorContainerColor = colors.surfaceContainerLow,
+                focusedLabelColor = if (colors.primary == Cyan) colors.primary else colors.secondary
+            )
         )
-    )
+        supportingText?.let { ProvideTextStyle(MaterialTheme.typography.bodySmall, it) }
+    }
 }
 
 internal enum class StatusTone { SUCCESS, NEUTRAL, WARNING, ERROR }
 
 @Composable
-internal fun NeonStatusChip(text: String, tone: StatusTone, modifier: Modifier = Modifier) {
+internal fun NeonStatusChip(
+    text: String,
+    tone: StatusTone,
+    modifier: Modifier = Modifier,
+    iconOverride: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
     val colors = MaterialTheme.colorScheme
     val neon = LocalNeonColors.current
     val (background, foreground, icon) = when (tone) {
         StatusTone.SUCCESS -> Triple(neon.successContainer, neon.onSuccessContainer, Icons.Filled.CheckCircle)
         StatusTone.NEUTRAL -> Triple(colors.surfaceContainerHigh, colors.onSurface, Icons.Filled.Info)
         StatusTone.WARNING -> Triple(neon.warningContainer, neon.onWarningContainer, Icons.Filled.Warning)
-        StatusTone.ERROR -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Filled.Close)
+        StatusTone.ERROR -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Filled.Error)
     }
     Surface(modifier = modifier, shape = CircleShape, color = background, contentColor = foreground) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(iconOverride ?: icon, contentDescription = null, modifier = Modifier.size(15.dp))
             Text(text, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
         }
     }
